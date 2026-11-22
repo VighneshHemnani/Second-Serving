@@ -1,0 +1,11 @@
+{% extends 'base.html' %}
+{% block content %}
+<h2>{{ title }}</h2>
+<p>Welcome, {{ g.user.name }}.</p>
+<dl>
+    <dt>Email</dt><dd>{{ g.user.email }}</dd>
+    <dt>Role</dt><dd>{{ g.user.account_type }}</dd>
+    <dt>Organization</dt><dd>{{ g.user.organization }}</dd>
+</dl>
+<p>{{ description }}</p>
+{% endblock %}

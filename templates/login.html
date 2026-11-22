@@ -1,0 +1,18 @@
+{% extends 'base.html' %}
+{% block content %}
+<h2>Log in</h2>
+<form method="post" action="{{ url_for('login') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <p>
+        <label for="email">Email</label><br>
+        <input id="email" name="email" type="email" autocomplete="username"
+               value="{{ request.form.get('email', '') }}" maxlength="254" required>
+    </p>
+    <p>
+        <label for="password">Password</label><br>
+        <input id="password" name="password" type="password"
+               autocomplete="current-password" required>
+    </p>
+    <button type="submit">Log in</button>
+</form>
+{% endblock %}

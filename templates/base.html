@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ title | default('Login') }} | Second Serving</title>
+</head>
+<body>
+    <header>
+        <h1>Second Serving</h1>
+        {% if g.user %}
+        <nav>
+            <a href="{{ url_for('index') }}">My dashboard</a>
+            <form method="post" action="{{ url_for('logout') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit">Log out</button>
+            </form>
+        </nav>
+        {% endif %}
+    </header>
+    <main>
+        {% for message in get_flashed_messages() %}
+        <p role="alert">{{ message }}</p>
+        {% endfor %}
+        {% block content %}{% endblock %}
+    </main>
+</body>
+</html>

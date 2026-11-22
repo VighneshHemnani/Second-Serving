@@ -221,3 +221,8 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Local app configuration and generated login passwords
+.env.*
+!.env.example
+test-account-credentials*.txt
