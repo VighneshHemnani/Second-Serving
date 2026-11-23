@@ -8,4 +8,7 @@
     <dt>Organization</dt><dd>{{ g.user.organization }}</dd>
 </dl>
 <p>{{ description }}</p>
+{% if g.user.account_type == 'DONOR_STAFF' %}
+<p><a href="{{ url_for('business.my_listings') }}">My Listings</a></p>
+{% endif %}
 {% endblock %}
