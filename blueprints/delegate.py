@@ -1,4 +1,7 @@
-"""Delegate pages: dashboard, browse listings, request a listing, my requests."""
+"""Delegate pages: dashboard, browse listings, request a listing, my requests.
+
+Pages that show reservation state run the missed-pickup sweep first.
+"""
 
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
@@ -15,6 +18,7 @@ RECENT_REQUESTS = 5
 @role_required("DELEGATE")
 def dashboard():
     db, account_id = get_db(), g.user["account_id"]
+    request_service.run_sweep(db)
     return render_template(
         "delegate/dashboard.html",
         title="Delegate dashboard",
@@ -84,20 +88,24 @@ def my_requests():
     state = request.args.get("state") or None
     if state is not None and state not in request_service.STATES:
         abort(404)
+    db = get_db()
+    request_service.run_sweep(db)
     return render_template(
         "delegate/requests.html",
         title="My requests",
         states=request_service.STATES,
         state=state,
-        requests=request_service.list_my_requests(get_db(), g.user["account_id"], state=state),
+        requests=request_service.list_my_requests(db, g.user["account_id"], state=state),
     )
 
 
 @bp.get("/my/requests/<int:request_id>")
 @role_required("DELEGATE")
 def my_request_detail(request_id):
+    db = get_db()
+    request_service.run_sweep(db)
     try:
-        req = request_service.get_my_request(get_db(), g.user["account_id"], request_id)
+        req = request_service.get_my_request(db, g.user["account_id"], request_id)
     except request_service.NotFound:
         abort(404)
     return render_template("delegate/request_detail.html", title=f"Request {request_id}", req=req)

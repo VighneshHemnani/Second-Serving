@@ -1,7 +1,7 @@
 """Admin-side tests. No database: the connection or the service layer is faked."""
 
 import unittest
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from unittest import mock
 
@@ -135,6 +135,89 @@ class RejectTests(unittest.TestCase):
             svc.reject_request(db, ADMIN, 5, "no")
 
 
+RESERVATION_ROW = {
+    "res_id": 11, "reserved_at": NOW, "picked_up_at": None, "cancelled_at": None,
+    "cancellation_reason": None, "request_id": 5, "requested_qty": Decimal("2.000"),
+    "planned_pickup_at": None, "title": "Pasta trays", "unit": "tray",
+    "pick_window_start": NOW, "pick_window_end": NOW, "delegate_name": "Jamie",
+    "cancelled_by_name": None, "state": "RESERVED", "is_overdue": True,
+}
+
+
+def result(rowcount=0, row=None):
+    out = mock.Mock(rowcount=rowcount)
+    out.fetchone.return_value = row
+    return out
+
+
+class SweepTests(unittest.TestCase):
+    def test_grace_period_is_fifteen_minutes(self):
+        self.assertEqual(svc.GRACE_PERIOD, timedelta(minutes=15))
+
+    def test_sweep_sql_and_params(self):
+        db = mock.Mock()
+        db.execute.return_value = result(rowcount=2)
+        self.assertEqual(svc.sweep_missed_pickups(db), 2)
+        sql, params = db.execute.call_args.args
+        self.assertEqual(params, (svc.GRACE_PERIOD,))
+        for fragment in ("cancelled_at is null", "picked_up_at is null", "'Missed pickup'",
+                         "cancelled_by_account_id = null", "pick_window_end + %s < now()"):
+            self.assertIn(fragment, sql)
+
+    def test_failed_sweep_does_not_break_the_page(self):
+        db = mock.Mock()
+        db.execute.side_effect = errors.RaiseException("boom")
+        with self.assertLogs("services.requests", level="ERROR"):
+            self.assertEqual(svc.run_sweep(db), 0)
+
+
+class CancelTests(unittest.TestCase):
+    def test_success_records_admin_and_scopes_to_nonprofit(self):
+        db = mock.Mock()
+        db.execute.return_value = result(rowcount=1)
+        svc.cancel_reservation(db, ADMIN, 11, "  Donor closed  ")
+        sql, params = db.execute.call_args.args
+        self.assertEqual(params, ("Donor closed", 3, 11, 1))
+        self.assertIn("cancelled_at is null", sql)
+        self.assertIn("picked_up_at is null", sql)
+        self.assertEqual(db.execute.call_count, 1)
+
+    def test_reason_required(self):
+        db = mock.Mock()
+        for text in ("", "   "):
+            with self.subTest(text=text), self.assertRaisesRegex(svc.InvalidRequest, "reason"):
+                svc.cancel_reservation(db, ADMIN, 11, text)
+        db.execute.assert_not_called()
+
+    def test_collected_and_already_cancelled_and_missing(self):
+        cases = (
+            ({"cancelled_at": None, "picked_up_at": NOW}, True),
+            ({"cancelled_at": NOW, "picked_up_at": None}, False),
+        )
+        for row, collected in cases:
+            with self.subTest(collected=collected):
+                db = mock.Mock()
+                db.execute.side_effect = [result(0), result(row=row)]
+                with self.assertRaises(svc.AlreadyCancelledOrCollected) as caught:
+                    svc.cancel_reservation(db, ADMIN, 11, "why")
+                self.assertEqual(caught.exception.collected, collected)
+        db = mock.Mock()
+        db.execute.side_effect = [result(0), result(row=None)]
+        with self.assertRaises(svc.NotFound):
+            svc.cancel_reservation(db, ADMIN, 11, "why")
+
+    def test_trigger_error_becomes_readable_message(self):
+        db = mock.Mock()
+        db.execute.side_effect = errors.CheckViolation("nope")
+        with self.assertRaisesRegex(svc.InvalidRequest, "database refused"):
+            svc.cancel_reservation(db, ADMIN, 11, "why")
+
+    def test_reservation_list_is_scoped(self):
+        db = mock.Mock()
+        svc.list_org_reservations(db, 1, state="RESERVED")
+        self.assertEqual(db.execute.call_args.args[1], {"nonprofit_id": 1, "state": "RESERVED"})
+
+
 class ReadQueryTests(unittest.TestCase):
     def test_queries_are_scoped_to_the_nonprofit(self):
         db = mock.Mock()
@@ -252,6 +335,64 @@ class RouteTests(unittest.TestCase):
                     follow_redirects=True)
                 self.assertEqual(response.status_code, 200)
                 self.assertIn(expected, response.data)
+
+    def test_reservations_page(self):
+        cancelled = dict(RESERVATION_ROW, res_id=12, state="CANCELLED", is_overdue=False, cancelled_at=NOW,
+                         cancellation_reason="Missed pickup")
+        self.patch_service("list_org_reservations", return_value=[RESERVATION_ROW, cancelled])
+        self.login()
+        page = self.client.get("/org/reservations").data
+        self.assertIn(b"[Overdue]", page)
+        self.assertIn(b"/org/reservations/11/cancel", page)
+        self.assertNotIn(b"/org/reservations/12/cancel", page)  # cancelled rows have no cancel form
+        self.assertIn(b"Reason: Missed pickup", page)
+        self.assertIn(b"by the system", page)
+        self.assertIn(b"/org/reservations", page)  # nav link
+        self.assertEqual(self.client.get("/org/reservations?state=CANCELLED").status_code, 200)
+        self.assertEqual(self.client.get("/org/reservations?state=PENDING").status_code, 404)
+        self.assertEqual(self.client.get("/org/reservations?state=BOGUS").status_code, 404)
+
+    def test_cancel_outcomes(self):
+        token = self.login()
+        cases = (
+            (None, b"Reservation cancelled"),
+            (svc.AlreadyCancelledOrCollected(collected=True), b"already been collected"),
+            (svc.AlreadyCancelledOrCollected(collected=False), b"already cancelled"),
+            (svc.InvalidRequest("Enter a reason for cancelling this reservation."), b"Enter a reason"),
+        )
+        self.patch_service("list_org_reservations", return_value=[])
+        for error, expected in cases:
+            with self.subTest(error=error):
+                self.patch_service("cancel_reservation", side_effect=error)
+                response = self.client.post(
+                    "/org/reservations/11/cancel",
+                    data={"csrf_token": token, "cancellation_reason": "x"}, follow_redirects=True)
+                self.assertEqual(response.status_code, 200)
+                self.assertIn(expected, response.data)
+        self.patch_service("cancel_reservation", side_effect=svc.NotFound)
+        response = self.client.post("/org/reservations/999/cancel", data={"csrf_token": token})
+        self.assertEqual(response.status_code, 404)
+
+    def test_sweep_runs_on_every_admin_reservation_page(self):
+        self.patch_service("get_org_dashboard", return_value={"pending": 0, "upcoming": 0, "overdue": 0})
+        self.patch_service("list_upcoming_pickups", return_value=[])
+        self.patch_service("list_org_requests", return_value=[])
+        self.patch_service("get_org_request", return_value=DETAIL)
+        self.patch_service("list_org_reservations", return_value=[])
+        sweep = mock.Mock()
+        self.patch_service("run_sweep", new=sweep)
+        self.login()
+        for path in ("/dashboard/nonprofit-admin", "/org/requests", "/org/requests/5", "/org/reservations"):
+            with self.subTest(path=path):
+                sweep.reset_mock()
+                self.assertEqual(self.client.get(path).status_code, 200)
+                sweep.assert_called_once()
+
+    def test_other_roles_cannot_cancel(self):
+        self.login("jamie@example.org")
+        response = self.client.post("/org/reservations/11/cancel", data={"csrf_token": "test-token"})
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(self.client.get("/org/reservations").status_code, 403)
 
     def test_post_without_csrf_is_rejected(self):
         self.login()

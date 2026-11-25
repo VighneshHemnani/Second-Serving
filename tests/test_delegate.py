@@ -203,6 +203,35 @@ class RouteTests(unittest.TestCase):
         self.assertIn(b"Quantity must be greater than 0.", response.data)
         self.assertIn(b'value="2"', response.data)  # form keeps what was typed
 
+    def test_sweep_runs_on_every_delegate_reservation_page(self):
+        self.patch_service("count_my_requests_by_state", return_value={s: 0 for s in svc.STATES})
+        self.patch_service("list_my_requests", return_value=[])
+        self.patch_service("get_my_request", return_value=DETAIL)
+        sweep = mock.Mock()
+        self.patch_service("run_sweep", new=sweep)
+        self.login()
+        for path in ("/dashboard/delegate", "/my/requests", "/my/requests/5"):
+            with self.subTest(path=path):
+                sweep.reset_mock()
+                self.assertEqual(self.client.get(path).status_code, 200)
+                sweep.assert_called_once()
+
+    def test_cancellation_who_and_why_for_each_canceller(self):
+        self.login()
+        cases = (
+            ("NONPROFIT_ADMIN", b"Cancelled by your organization", "Donor closed"),
+            ("DONOR_STAFF", b"Cancelled by the donor", "Out of stock"),
+            (None, b"Cancelled automatically (missed pickup)", "Missed pickup"),
+        )
+        for account_type, label, reason in cases:
+            with self.subTest(account_type=account_type):
+                row = dict(DETAIL, state="CANCELLED", cancellation_reason=reason,
+                           cancelled_label=svc.cancelled_by_label(account_type))
+                self.patch_service("get_my_request", return_value=row)
+                page = self.client.get("/my/requests/5").data
+                self.assertIn(label, page)
+                self.assertIn(reason.encode(), page)
+
     def test_post_without_csrf_is_rejected(self):
         self.login()
         self.assertEqual(self.client.post("/listings/7/requests", data={"requested_qty": "2"}).status_code, 400)

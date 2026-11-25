@@ -4,14 +4,19 @@ Every function takes the request's database connection (`db`) first.
 Services raise the simple exceptions below; handlers turn them into messages.
 """
 
-from datetime import datetime
+import logging
+from datetime import datetime, timedelta
 from decimal import Decimal, InvalidOperation
 
 from psycopg import errors
 
 from timeutil import attach_local
 
+log = logging.getLogger(__name__)
+
 STATES = ("PENDING", "RESERVED", "COLLECTED", "CANCELLED", "REJECTED")
+RESERVATION_STATES = ("RESERVED", "COLLECTED", "CANCELLED")
+GRACE_PERIOD = timedelta(minutes=15)  # time after pick_window_end before a missed pickup is cancelled
 MAX_NOTES_LENGTH = 500
 MAX_QTY = Decimal("999999999.999")  # numeric(12,3)
 
@@ -34,6 +39,12 @@ class AlreadyReviewed(Exception):
 
 class InsufficientQuantity(Exception):
     pass
+
+
+class AlreadyCancelledOrCollected(Exception):
+    def __init__(self, collected):
+        super().__init__()
+        self.collected = collected
 
 
 class InvalidRequest(Exception):
@@ -414,3 +425,98 @@ def reject_request(db, user, request_id, notes_text=""):
             )
     except (errors.RaiseException, errors.CheckViolation, errors.UniqueViolation) as error:
         raise _database_refused(error) from None
+
+
+# ------------------------------------------------- admin: reservations and cancel
+
+def list_org_reservations(db, nonprofit_id, state=None):
+    return db.execute(
+        """select v.res_id, v.reserved_at, v.picked_up_at, v.cancelled_at, v.cancellation_reason,
+                  r.request_id, r.requested_qty, r.planned_pickup_at,
+                  l.title, l.unit, l.pick_window_start, l.pick_window_end,
+                  d.name as delegate_name,
+                  ca.name as cancelled_by_name,
+                  s.state::text as state,
+                  (s.state::text = 'RESERVED' and l.pick_window_end < now()) as is_overdue
+             from second_serving.reservation as v
+             join second_serving.request as r on r.request_id = v.request_id
+             join second_serving.request_status as s on s.request_id = r.request_id
+             join second_serving.food_listing as l on l.listing_id = r.listing_id
+             join second_serving.account as d on d.account_id = r.submitted_by_account_id
+             left join second_serving.account as ca on ca.account_id = v.cancelled_by_account_id
+            where r.nonprofit_id = %(nonprofit_id)s
+              and (%(state)s::text is null or s.state::text = %(state)s::text)
+            order by v.reserved_at desc, v.res_id desc""",
+        {"nonprofit_id": nonprofit_id, "state": state},
+    ).fetchall()
+
+
+def cancel_reservation(db, user, res_id, reason_text):
+    """Cancel one of the admin's nonprofit's active reservations.
+
+    One guarded UPDATE: it only matches a reservation that is neither cancelled
+    nor collected, so two cancels (or a cancel and a pickup) cannot both win.
+    """
+    reason = clean_notes(reason_text)
+    if reason is None:
+        raise InvalidRequest("Enter a reason for cancelling this reservation.")
+    try:
+        result = db.execute(
+            """update second_serving.reservation as v
+                  set cancelled_at = now(), cancellation_reason = %s, cancelled_by_account_id = %s
+                 from second_serving.request as r
+                where v.res_id = %s and r.request_id = v.request_id and r.nonprofit_id = %s
+                  and v.cancelled_at is null and v.picked_up_at is null""",
+            (reason, user["account_id"], res_id, user["nonprofit_id"]),
+        )
+    except (errors.RaiseException, errors.CheckViolation) as error:
+        raise _database_refused(error) from None
+    if result.rowcount == 1:
+        return
+
+    # Nothing changed. Find out why, only to choose the message.
+    row = db.execute(
+        """select v.cancelled_at, v.picked_up_at
+             from second_serving.reservation as v
+             join second_serving.request as r on r.request_id = v.request_id
+            where v.res_id = %s and r.nonprofit_id = %s""",
+        (res_id, user["nonprofit_id"]),
+    ).fetchone()
+    if row is None:
+        raise NotFound
+    if row["picked_up_at"] is not None:
+        raise AlreadyCancelledOrCollected(collected=True)
+    if row["cancelled_at"] is not None:
+        raise AlreadyCancelledOrCollected(collected=False)
+    raise InvalidRequest("The reservation could not be cancelled. Reload the page and try again.")
+
+
+# ------------------------------------------------------------------ lazy sweep
+
+def sweep_missed_pickups(db):
+    """Cancel reservations still uncollected GRACE_PERIOD after their pickup window ended.
+
+    The system cancels with cancelled_by_account_id = NULL. The WHERE clause is the
+    guard: a reservation collected or cancelled meanwhile is never touched.
+    Returns the number of reservations cancelled.
+    """
+    result = db.execute(
+        """update second_serving.reservation as v
+              set cancelled_at = now(), cancellation_reason = 'Missed pickup',
+                  cancelled_by_account_id = null
+             from second_serving.food_listing as l
+            where l.listing_id = v.listing_id
+              and v.cancelled_at is null and v.picked_up_at is null
+              and l.pick_window_end + %s < now()""",
+        (GRACE_PERIOD,),
+    )
+    return result.rowcount
+
+
+def run_sweep(db):
+    """Sweep at the start of a page. A failed sweep is logged and must not break the page."""
+    try:
+        return sweep_missed_pickups(db)
+    except errors.Error:
+        log.exception("Missed-pickup sweep failed")
+        return 0
