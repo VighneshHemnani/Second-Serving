@@ -228,3 +228,4 @@ __marimo__/
 test-account-credentials*.txt
 .DS_Store
 nonprofit.md
+tests/
