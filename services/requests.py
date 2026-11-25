@@ -1,0 +1,228 @@
+"""SQL for the nonprofit side. Handlers stay thin and call these functions.
+
+Every function takes the request's database connection (`db`) first.
+Services raise the simple exceptions below; handlers turn them into messages.
+"""
+
+from datetime import datetime
+from decimal import Decimal, InvalidOperation
+
+from psycopg import errors
+
+from timeutil import attach_local
+
+STATES = ("PENDING", "RESERVED", "COLLECTED", "CANCELLED", "REJECTED")
+MAX_NOTES_LENGTH = 500
+MAX_QTY = Decimal("999999999.999")  # numeric(12,3)
+
+
+class NotFound(Exception):
+    pass
+
+
+class ListingClosed(Exception):
+    pass
+
+
+class DuplicatePending(Exception):
+    pass
+
+
+class InvalidRequest(Exception):
+    """The message is written for the user and is safe to show."""
+
+
+# ---------------------------------------------------------------- input parsing
+
+def parse_quantity(text):
+    try:
+        qty = Decimal((text or "").strip())
+    except InvalidOperation:
+        raise InvalidRequest("Enter the quantity as a number.") from None
+    if not qty.is_finite() or qty <= 0:
+        raise InvalidRequest("Quantity must be greater than 0.")
+    if qty.as_tuple().exponent < -3:
+        raise InvalidRequest("Quantity can have at most 3 decimal places.")
+    if qty > MAX_QTY:
+        raise InvalidRequest("Quantity is too large.")
+    return qty
+
+
+def parse_pickup(text):
+    """Blank means no planned pickup.
+
+    Expects the 'YYYY-MM-DDTHH:MM' browser format, typed in New York time.
+    Returns a timezone-aware datetime.
+    """
+    text = (text or "").strip()
+    if not text:
+        return None
+    try:
+        value = datetime.fromisoformat(text)
+    except ValueError:
+        raise InvalidRequest("Enter the planned pickup as a date and time.") from None
+    if value.tzinfo is not None:
+        raise InvalidRequest("Enter the planned pickup as a date and time.")
+    return attach_local(value)
+
+
+def clean_notes(text):
+    text = (text or "").strip()
+    if len(text) > MAX_NOTES_LENGTH:
+        raise InvalidRequest(f"Notes can be at most {MAX_NOTES_LENGTH} characters.")
+    return text or None
+
+
+def cancelled_by_label(account_type):
+    """Who cancelled, in the delegate's words. None means the system sweep."""
+    if account_type == "NONPROFIT_ADMIN":
+        return "Cancelled by your organization"
+    if account_type == "DONOR_STAFF":
+        return "Cancelled by the donor"
+    if account_type is None:
+        return "Cancelled automatically (missed pickup)"
+    return "Cancelled"
+
+
+# --------------------------------------------------------------------- listings
+
+_OPEN_LISTING_SELECT = """
+    select l.listing_id, l.title, l.description, l.food_category, l.unit,
+           l.offered_qty, l.pick_window_start, l.pick_window_end,
+           b.business_name,
+           coalesce(a.available_qty, l.offered_qty) as available_qty
+      from second_serving.food_listing as l
+      join second_serving.business as b on b.business_id = l.business_id
+      left join second_serving.listing_availability as a on a.listing_id = l.listing_id
+     where l.listing_state = 'OPEN' and l.pick_window_end > now()
+"""
+
+
+def list_open_listings(db):
+    query = _OPEN_LISTING_SELECT + " order by l.pick_window_start, l.listing_id"
+    return db.execute(query).fetchall()
+
+
+def get_open_listing(db, listing_id):
+    query = _OPEN_LISTING_SELECT + " and l.listing_id = %s"
+    listing = db.execute(query, (listing_id,)).fetchone()
+    if listing is None:
+        raise NotFound
+    return listing
+
+
+# --------------------------------------------------------------- create request
+
+_INSERT_REQUEST = """
+    insert into second_serving.request
+        (requested_qty, submitted_at, planned_pickup_at, request_notes,
+         submitted_by_account_id, nonprofit_id, listing_id)
+    select %(qty)s::numeric, now(), %(pickup)s::timestamptz, %(notes)s::text,
+           %(account_id)s, %(nonprofit_id)s, l.listing_id
+      from second_serving.food_listing as l
+     where l.listing_id = %(listing_id)s
+       and l.listing_state = 'OPEN'
+       and l.pick_window_end > now()
+       and %(qty)s::numeric > 0
+       and %(qty)s::numeric <= l.offered_qty
+       and (%(pickup)s::timestamptz is null
+            or (%(pickup)s::timestamptz >= l.pick_window_start
+                and %(pickup)s::timestamptz <= l.pick_window_end))
+    returning request_id
+"""
+
+
+def create_request(db, user, listing_id, qty_text, pickup_text, notes_text):
+    """Insert a request in one atomic statement and return its id.
+
+    The nonprofit and account come from `user` (g.user), never from the form.
+    """
+    qty = parse_quantity(qty_text)
+    pickup = parse_pickup(pickup_text)
+    notes = clean_notes(notes_text)
+    params = {
+        "qty": qty, "pickup": pickup, "notes": notes, "listing_id": listing_id,
+        "account_id": user["account_id"], "nonprofit_id": user["nonprofit_id"],
+    }
+    try:
+        row = db.execute(_INSERT_REQUEST, params).fetchone()
+    except errors.UniqueViolation:
+        raise DuplicatePending from None
+    except (errors.RaiseException, errors.CheckViolation):
+        raise InvalidRequest("The request could not be saved. Check the details and try again.") from None
+    if row is not None:
+        return row["request_id"]
+
+    # Nothing was inserted. Look again only to choose a helpful message.
+    listing = db.execute(
+        """select listing_state, offered_qty, pick_window_end > now() as window_open
+             from second_serving.food_listing where listing_id = %s""",
+        (listing_id,),
+    ).fetchone()
+    if listing is None:
+        raise NotFound
+    if listing["listing_state"] != "OPEN" or not listing["window_open"]:
+        raise ListingClosed
+    if qty > listing["offered_qty"]:
+        raise InvalidRequest("Quantity cannot be more than the amount offered.")
+    raise InvalidRequest("The planned pickup must be inside the listing's pickup window.")
+
+
+# ------------------------------------------------------------ delegate's requests
+
+def count_my_requests_by_state(db, account_id):
+    rows = db.execute(
+        """select s.state::text as state, count(*) as n
+             from second_serving.request as r
+             join second_serving.request_status as s on s.request_id = r.request_id
+            where r.submitted_by_account_id = %s
+            group by s.state""",
+        (account_id,),
+    ).fetchall()
+    counts = {state: 0 for state in STATES}
+    counts.update({row["state"]: row["n"] for row in rows})
+    return counts
+
+
+def list_my_requests(db, account_id, state=None, limit=None):
+    return db.execute(
+        """select r.request_id, r.requested_qty, r.submitted_at,
+                  l.title, l.unit, l.pick_window_end,
+                  s.state::text as state,
+                  (s.state::text = 'RESERVED' and l.pick_window_end < now()) as is_overdue
+             from second_serving.request as r
+             join second_serving.request_status as s on s.request_id = r.request_id
+             join second_serving.food_listing as l on l.listing_id = r.listing_id
+            where r.submitted_by_account_id = %(account_id)s
+              and (%(state)s::text is null or s.state::text = %(state)s::text)
+            order by r.submitted_at desc, r.request_id desc
+            limit %(limit)s""",
+        {"account_id": account_id, "state": state, "limit": limit},
+    ).fetchall()
+
+
+def get_my_request(db, account_id, request_id):
+    """Return one of the delegate's own requests. Anyone else's raises NotFound."""
+    row = db.execute(
+        """select r.request_id, r.requested_qty, r.submitted_at, r.planned_pickup_at,
+                  r.request_notes, r.decision, r.reviewed_at, r.review_notes,
+                  l.title, l.unit, l.pick_window_start, l.pick_window_end,
+                  b.business_name,
+                  s.state::text as state,
+                  (s.state::text = 'RESERVED' and l.pick_window_end < now()) as is_overdue,
+                  v.res_id, v.reserved_at, v.picked_up_at,
+                  v.cancelled_at, v.cancellation_reason,
+                  ca.account_type as cancelled_by_type
+             from second_serving.request as r
+             join second_serving.request_status as s on s.request_id = r.request_id
+             join second_serving.food_listing as l on l.listing_id = r.listing_id
+             join second_serving.business as b on b.business_id = l.business_id
+             left join second_serving.reservation as v on v.request_id = r.request_id
+             left join second_serving.account as ca on ca.account_id = v.cancelled_by_account_id
+            where r.request_id = %s and r.submitted_by_account_id = %s""",
+        (request_id, account_id),
+    ).fetchone()
+    if row is None:
+        raise NotFound
+    row["cancelled_label"] = cancelled_by_label(row["cancelled_by_type"]) if row["cancelled_at"] else None
+    return row

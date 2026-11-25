@@ -14,6 +14,7 @@ from werkzeug.security import check_password_hash
 from blueprints.delegate import bp as delegate_bp
 from blueprints.nonprofit_admin import bp as nonprofit_admin_bp, dashboard_bp as nonprofit_admin_dashboard_bp
 from db import close_db, get_db
+from filters import register_filters
 
 # Generic placeholder dashboards. Delegate and nonprofit admin have their own blueprints.
 DASHBOARDS = {
@@ -75,6 +76,7 @@ def create_app(test_config=None):
 
     app.jinja_env.globals["csrf_token"] = csrf_token
     app.teardown_appcontext(close_db)
+    register_filters(app)
     app.register_blueprint(delegate_bp)
     app.register_blueprint(nonprofit_admin_bp)
     app.register_blueprint(nonprofit_admin_dashboard_bp)

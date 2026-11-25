@@ -1,0 +1,30 @@
+{% extends 'base.html' %}
+{% block content %}
+<h2>{{ title }}</h2>
+<p>Welcome, {{ g.user.name }} ({{ g.user.organization }}).</p>
+
+<h3>Your requests</h3>
+<ul>
+    {% for state in states %}
+    <li><a href="{{ url_for('delegate.my_requests', state=state) }}">{{ state | title }}</a>: {{ counts[state] }}</li>
+    {% endfor %}
+</ul>
+
+<h3>Recent requests</h3>
+{% if recent %}
+<table border="1" cellpadding="4">
+    <tr><th>Listing</th><th>Quantity</th><th>Submitted</th><th>Status</th></tr>
+    {% for r in recent %}
+    <tr>
+        <td><a href="{{ url_for('delegate.my_request_detail', request_id=r.request_id) }}">{{ r.title }}</a></td>
+        <td>{{ r.requested_qty | qty }} {{ r.unit }}</td>
+        <td>{{ r.submitted_at | dt }}</td>
+        <td>{{ r.state | title }}{% if r.is_overdue %} <strong>[Overdue]</strong>{% endif %}</td>
+    </tr>
+    {% endfor %}
+</table>
+{% else %}
+<p>You have not submitted any requests yet.</p>
+{% endif %}
+<p><a href="{{ url_for('delegate.listings') }}">Browse available listings</a></p>
+{% endblock %}

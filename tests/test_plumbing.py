@@ -32,9 +32,15 @@ def fake_find_account(value, *, by_email=False):
 
 class PlumbingTests(unittest.TestCase):
     def setUp(self):
-        patcher = mock.patch.object(app_module, "find_account", fake_find_account)
-        patcher.start()
-        self.addCleanup(patcher.stop)
+        patchers = [
+            mock.patch.object(app_module, "find_account", fake_find_account),
+            mock.patch("blueprints.delegate.get_db", return_value=mock.Mock()),
+            mock.patch("services.requests.count_my_requests_by_state", return_value={}),
+            mock.patch("services.requests.list_my_requests", return_value=[]),
+        ]
+        for patcher in patchers:
+            patcher.start()
+            self.addCleanup(patcher.stop)
         app = app_module.create_app({
             "SECRET_KEY": "test", "DATABASE_URL": "postgresql://unused", "TESTING": True,
         })

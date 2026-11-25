@@ -1,0 +1,45 @@
+{% extends 'base.html' %}
+{% block content %}
+<h2>Request {{ req.request_id }}: {{ req.title }}</h2>
+<p>
+    Status: <strong>{{ req.state | title }}</strong>
+    {% if req.is_overdue %}<strong>[Overdue]</strong>{% endif %}
+</p>
+
+<h3>Your request</h3>
+<dl>
+    <dt>Donor</dt><dd>{{ req.business_name }}</dd>
+    <dt>Pickup window</dt><dd>{{ req.pick_window_start | dt }} to {{ req.pick_window_end | dt }}</dd>
+    <dt>Quantity</dt><dd>{{ req.requested_qty | qty }} {{ req.unit }}</dd>
+    <dt>Submitted</dt><dd>{{ req.submitted_at | dt }}</dd>
+    <dt>Planned pickup</dt><dd>{{ (req.planned_pickup_at | dt) or 'Not given' }}</dd>
+    <dt>Notes</dt><dd>{{ req.request_notes or 'None' }}</dd>
+</dl>
+
+<h3>Review</h3>
+{% if req.decision %}
+<dl>
+    <dt>Decision</dt><dd>{{ req.decision | title }}</dd>
+    <dt>Reviewed</dt><dd>{{ req.reviewed_at | dt }}</dd>
+    <dt>Review notes</dt><dd>{{ req.review_notes or 'None' }}</dd>
+</dl>
+{% else %}
+<p>Waiting for an administrator of your organization to review this request.</p>
+{% endif %}
+
+{% if req.res_id %}
+<h3>Reservation</h3>
+<dl>
+    <dt>Reserved</dt><dd>{{ req.reserved_at | dt }}</dd>
+    {% if req.picked_up_at %}
+    <dt>Picked up</dt><dd>{{ req.picked_up_at | dt }}</dd>
+    {% endif %}
+    {% if req.cancelled_at %}
+    <dt>Cancelled</dt><dd>{{ req.cancelled_at | dt }}</dd>
+    <dt>Cancelled by</dt><dd>{{ req.cancelled_label }}</dd>
+    <dt>Reason</dt><dd>{{ req.cancellation_reason }}</dd>
+    {% endif %}
+</dl>
+{% endif %}
+<p><a href="{{ url_for('delegate.my_requests') }}">Back to my requests</a></p>
+{% endblock %}

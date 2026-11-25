@@ -1,17 +1,103 @@
-"""Delegate pages. Step 1 only has the dashboard placeholder."""
+"""Delegate pages: dashboard, browse listings, request a listing, my requests."""
 
-from flask import Blueprint, render_template
+from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
 from auth import role_required
+from db import get_db
+from services import requests as request_service
 
 bp = Blueprint("delegate", __name__)
+
+RECENT_REQUESTS = 5
 
 
 @bp.get("/dashboard/delegate")
 @role_required("DELEGATE")
 def dashboard():
+    db, account_id = get_db(), g.user["account_id"]
     return render_template(
-        "dashboard.html",
+        "delegate/dashboard.html",
         title="Delegate dashboard",
-        description="Browse donations and track your requests.",
+        states=request_service.STATES,
+        counts=request_service.count_my_requests_by_state(db, account_id),
+        recent=request_service.list_my_requests(db, account_id, limit=RECENT_REQUESTS),
     )
+
+
+@bp.get("/listings")
+@role_required("DELEGATE")
+def listings():
+    return render_template(
+        "delegate/listings.html",
+        title="Available listings",
+        listings=request_service.list_open_listings(get_db()),
+    )
+
+
+def _listing_page(listing_id, form=None, status=200):
+    try:
+        listing = request_service.get_open_listing(get_db(), listing_id)
+    except request_service.NotFound:
+        abort(404)
+    page = render_template(
+        "delegate/listing_detail.html", title=listing["title"], listing=listing, form=form or {}
+    )
+    return page, status
+
+
+@bp.get("/listings/<int:listing_id>")
+@role_required("DELEGATE")
+def listing_detail(listing_id):
+    return _listing_page(listing_id)
+
+
+@bp.post("/listings/<int:listing_id>/requests")
+@role_required("DELEGATE")
+def create_request(listing_id):
+    try:
+        request_id = request_service.create_request(
+            get_db(),
+            g.user,
+            listing_id,
+            request.form.get("requested_qty", ""),
+            request.form.get("planned_pickup_at", ""),
+            request.form.get("request_notes", ""),
+        )
+    except request_service.NotFound:
+        abort(404)
+    except request_service.ListingClosed:
+        flash("This listing is no longer available.", "error")
+        return redirect(url_for("delegate.listings"))
+    except request_service.DuplicatePending:
+        flash("You already have a pending request for this listing.", "error")
+        return redirect(url_for("delegate.listing_detail", listing_id=listing_id))
+    except request_service.InvalidRequest as error:
+        flash(str(error), "error")
+        return _listing_page(listing_id, form=request.form, status=400)
+    flash("Request submitted. An administrator of your organization will review it.", "success")
+    return redirect(url_for("delegate.my_request_detail", request_id=request_id))
+
+
+@bp.get("/my/requests")
+@role_required("DELEGATE")
+def my_requests():
+    state = request.args.get("state") or None
+    if state is not None and state not in request_service.STATES:
+        abort(404)
+    return render_template(
+        "delegate/requests.html",
+        title="My requests",
+        states=request_service.STATES,
+        state=state,
+        requests=request_service.list_my_requests(get_db(), g.user["account_id"], state=state),
+    )
+
+
+@bp.get("/my/requests/<int:request_id>")
+@role_required("DELEGATE")
+def my_request_detail(request_id):
+    try:
+        req = request_service.get_my_request(get_db(), g.user["account_id"], request_id)
+    except request_service.NotFound:
+        abort(404)
+    return render_template("delegate/request_detail.html", title=f"Request {request_id}", req=req)
