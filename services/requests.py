@@ -28,6 +28,14 @@ class DuplicatePending(Exception):
     pass
 
 
+class AlreadyReviewed(Exception):
+    pass
+
+
+class InsufficientQuantity(Exception):
+    pass
+
+
 class InvalidRequest(Exception):
     """The message is written for the user and is safe to show."""
 
@@ -226,3 +234,183 @@ def get_my_request(db, account_id, request_id):
         raise NotFound
     row["cancelled_label"] = cancelled_by_label(row["cancelled_by_type"]) if row["cancelled_at"] else None
     return row
+
+
+# ------------------------------------------------------------ admin: org requests
+# Every query below is scoped to the admin's nonprofit_id (from g.user).
+
+def get_org_dashboard(db, nonprofit_id):
+    """Counts for the admin dashboard. Overdue is derived: reserved, window ended."""
+    return db.execute(
+        """select count(*) filter (where s.state::text = 'PENDING') as pending,
+                  count(*) filter (where s.state::text = 'RESERVED'
+                                   and l.pick_window_end >= now()) as upcoming,
+                  count(*) filter (where s.state::text = 'RESERVED'
+                                   and l.pick_window_end < now()) as overdue
+             from second_serving.request as r
+             join second_serving.request_status as s on s.request_id = r.request_id
+             join second_serving.food_listing as l on l.listing_id = r.listing_id
+            where r.nonprofit_id = %s""",
+        (nonprofit_id,),
+    ).fetchone()
+
+
+def list_upcoming_pickups(db, nonprofit_id, limit=None):
+    return db.execute(
+        """select r.request_id, r.requested_qty, r.planned_pickup_at,
+                  l.title, l.unit, l.pick_window_start, l.pick_window_end,
+                  d.name as delegate_name
+             from second_serving.request as r
+             join second_serving.request_status as s on s.request_id = r.request_id
+             join second_serving.food_listing as l on l.listing_id = r.listing_id
+             join second_serving.account as d on d.account_id = r.submitted_by_account_id
+            where r.nonprofit_id = %s
+              and s.state::text = 'RESERVED' and l.pick_window_end >= now()
+            order by l.pick_window_start, r.request_id
+            limit %s""",
+        (nonprofit_id, limit),
+    ).fetchall()
+
+
+def list_org_requests(db, nonprofit_id, state=None):
+    return db.execute(
+        """select r.request_id, r.requested_qty, r.submitted_at,
+                  l.title, l.unit, d.name as delegate_name,
+                  s.state::text as state,
+                  (s.state::text = 'RESERVED' and l.pick_window_end < now()) as is_overdue
+             from second_serving.request as r
+             join second_serving.request_status as s on s.request_id = r.request_id
+             join second_serving.food_listing as l on l.listing_id = r.listing_id
+             join second_serving.account as d on d.account_id = r.submitted_by_account_id
+            where r.nonprofit_id = %(nonprofit_id)s
+              and (%(state)s::text is null or s.state::text = %(state)s::text)
+            order by r.submitted_at desc, r.request_id desc""",
+        {"nonprofit_id": nonprofit_id, "state": state},
+    ).fetchall()
+
+
+def get_org_request(db, nonprofit_id, request_id):
+    """Review-page data. Another nonprofit's request raises NotFound."""
+    row = db.execute(
+        """select r.request_id, r.requested_qty, r.submitted_at, r.planned_pickup_at,
+                  r.request_notes, r.decision, r.reviewed_at, r.review_notes,
+                  l.listing_id, l.title, l.description, l.food_category, l.unit,
+                  l.offered_qty, l.listing_state, l.pick_window_start, l.pick_window_end,
+                  (l.pick_window_end > now()) as window_open,
+                  b.business_name,
+                  coalesce(a.available_qty, l.offered_qty) as available_qty,
+                  d.name as delegate_name, d.email as delegate_email,
+                  rv.name as reviewer_name,
+                  s.state::text as state,
+                  (s.state::text = 'RESERVED' and l.pick_window_end < now()) as is_overdue,
+                  v.res_id, v.reserved_at, v.picked_up_at,
+                  v.cancelled_at, v.cancellation_reason
+             from second_serving.request as r
+             join second_serving.request_status as s on s.request_id = r.request_id
+             join second_serving.food_listing as l on l.listing_id = r.listing_id
+             join second_serving.business as b on b.business_id = l.business_id
+             join second_serving.account as d on d.account_id = r.submitted_by_account_id
+             left join second_serving.listing_availability as a on a.listing_id = l.listing_id
+             left join second_serving.account as rv on rv.account_id = r.reviewer_account_id
+             left join second_serving.reservation as v on v.request_id = r.request_id
+            where r.request_id = %s and r.nonprofit_id = %s""",
+        (request_id, nonprofit_id),
+    ).fetchone()
+    if row is None:
+        raise NotFound
+    return row
+
+
+# ------------------------------------------------------- admin: approve / reject
+
+_LOCK_REQUEST = """
+    select request_id, listing_id, requested_qty, decision
+      from second_serving.request
+     where request_id = %s and nonprofit_id = %s
+       for update
+"""
+
+_LOCK_LISTING = """
+    select listing_state, offered_qty, pick_window_end > now() as window_open
+      from second_serving.food_listing
+     where listing_id = %s
+       for update
+"""
+
+_RESERVED_QTY = """
+    select coalesce(sum(r.requested_qty), 0) as reserved
+      from second_serving.reservation as v
+      join second_serving.request as r on r.request_id = v.request_id
+     where v.listing_id = %s and v.cancelled_at is null
+"""
+
+
+def _database_refused(error):
+    """Turn a trigger/constraint error into a message the admin can read."""
+    detail = (getattr(error.diag, "message_primary", None) or "").strip()
+    message = "The database refused this change."
+    return InvalidRequest(f"{message} ({detail[:200]})" if detail else message)
+
+
+def approve_request(db, user, request_id, notes_text=""):
+    """Approve a request and create its reservation in one transaction.
+
+    Locks the request first, then the listing (always this order), so two admins
+    approving requests for the same listing cannot oversell it.
+    """
+    notes = clean_notes(notes_text)
+    try:
+        with db.transaction():
+            req = db.execute(_LOCK_REQUEST, (request_id, user["nonprofit_id"])).fetchone()
+            if req is None:
+                raise NotFound
+            if req["decision"] is not None:
+                raise AlreadyReviewed
+
+            listing = db.execute(_LOCK_LISTING, (req["listing_id"],)).fetchone()
+            if listing is None:
+                raise NotFound
+            if listing["listing_state"] != "OPEN" or not listing["window_open"]:
+                raise ListingClosed
+
+            reserved = db.execute(_RESERVED_QTY, (req["listing_id"],)).fetchone()["reserved"]
+            if req["requested_qty"] > listing["offered_qty"] - reserved:
+                raise InsufficientQuantity
+
+            db.execute(
+                """update second_serving.request
+                      set decision = 'APPROVED', reviewer_account_id = %s,
+                          reviewed_at = now(), review_notes = %s
+                    where request_id = %s""",
+                (user["account_id"], notes, request_id),
+            )
+            db.execute(
+                """insert into second_serving.reservation (reserved_at, request_id, listing_id)
+                   values (now(), %s, %s)""",
+                (request_id, req["listing_id"]),
+            )
+    except (errors.RaiseException, errors.CheckViolation, errors.UniqueViolation) as error:
+        raise _database_refused(error) from None
+
+
+def reject_request(db, user, request_id, notes_text=""):
+    """Reject a request. Notes are required."""
+    notes = clean_notes(notes_text)
+    if notes is None:
+        raise InvalidRequest("Enter a reason for rejecting this request.")
+    try:
+        with db.transaction():
+            req = db.execute(_LOCK_REQUEST, (request_id, user["nonprofit_id"])).fetchone()
+            if req is None:
+                raise NotFound
+            if req["decision"] is not None:
+                raise AlreadyReviewed
+            db.execute(
+                """update second_serving.request
+                      set decision = 'REJECTED', reviewer_account_id = %s,
+                          reviewed_at = now(), review_notes = %s
+                    where request_id = %s""",
+                (user["account_id"], notes, request_id),
+            )
+    except (errors.RaiseException, errors.CheckViolation, errors.UniqueViolation) as error:
+        raise _database_refused(error) from None

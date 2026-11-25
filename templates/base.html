@@ -16,7 +16,7 @@
             <a href="{{ url_for('delegate.listings') }}">Listings</a>
             <a href="{{ url_for('delegate.my_requests') }}">My requests</a>
             {% elif g.user.account_type == 'NONPROFIT_ADMIN' %}
-            {# Admin links (requests, reservations) are added in steps 3 and 4. #}
+            <a href="{{ url_for('nonprofit_admin.requests_queue') }}">Requests</a>
             {% endif %}
             <form method="post" action="{{ url_for('logout') }}">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

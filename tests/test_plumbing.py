@@ -37,6 +37,10 @@ class PlumbingTests(unittest.TestCase):
             mock.patch("blueprints.delegate.get_db", return_value=mock.Mock()),
             mock.patch("services.requests.count_my_requests_by_state", return_value={}),
             mock.patch("services.requests.list_my_requests", return_value=[]),
+            mock.patch("blueprints.nonprofit_admin.get_db", return_value=mock.Mock()),
+            mock.patch("services.requests.get_org_dashboard",
+                       return_value={"pending": 0, "upcoming": 0, "overdue": 0}),
+            mock.patch("services.requests.list_upcoming_pickups", return_value=[]),
         ]
         for patcher in patchers:
             patcher.start()
