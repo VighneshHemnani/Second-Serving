@@ -9,6 +9,9 @@
 </dl>
 <p>{{ description }}</p>
 {% if g.user.account_type == 'DONOR_STAFF' %}
-<p><a href="{{ url_for('business.my_listings') }}">My Listings</a></p>
+<p>
+  <a href="{{ url_for('business.my_listings') }}">My Listings</a> |
+  <a href="{{ url_for('business.my_reservations') }}">Reservations</a>
+</p>
 {% endif %}
 {% endblock %}

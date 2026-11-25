@@ -1,0 +1,41 @@
+{% extends 'base.html' %}
+{% block content %}
+<h2>Reservations</h2>
+{% for message in get_flashed_messages() %}<p><strong>{{ message }}</strong></p>{% endfor %}
+<p><a href="{{ url_for('business.my_listings') }}">Back to my listings</a></p>
+
+{% if reservations %}
+<table border="1" cellpadding="6">
+  <thead>
+    <tr>
+      <th>Listing</th><th>Nonprofit</th><th>Quantity</th>
+      <th>Planned pickup</th><th>Status</th><th>Details</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for r in reservations %}
+    <tr>
+      <td>{{ r.title }}</td>
+      <td>{{ r.organization_name }}<br>{{ r.phone }}</td>
+      <td>{{ r.requested_qty|qty }} {{ r.unit }}</td>
+      <td>{% if r.planned_pickup_at %}{{ r.planned_pickup_at|local_time }}{% else %}Not specified{% endif %}</td>
+      <td>{{ r.reservation_state }}</td>
+      <td>
+        {% if r.reservation_state == 'RESERVED' %}
+          <a href="{{ url_for('business.confirm_pickup', res_id=r.res_id) }}">Confirm pickup</a>
+        {% elif r.reservation_state == 'COLLECTED' %}
+          Picked up {{ r.picked_up_at|local_time }}{% if r.confirmer_name %} (confirmed by {{ r.confirmer_name }}){% endif %}
+          {% if r.confirmation_notes %}<br>Notes: {{ r.confirmation_notes }}{% endif %}
+        {% else %}
+          Cancelled {{ r.cancelled_at|local_time }}
+          {% if r.cancellation_reason %}<br>Reason: {{ r.cancellation_reason }}{% endif %}
+        {% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p>No reservations for your listings yet.</p>
+{% endif %}
+{% endblock %}

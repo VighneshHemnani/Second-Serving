@@ -1,0 +1,25 @@
+{% extends 'base.html' %}
+{% block content %}
+<h2>Confirm pickup</h2>
+<p><a href="{{ url_for('business.my_reservations') }}">Back to reservations</a></p>
+
+<p>
+  Confirm that <strong>{{ reservation.organization_name }}</strong> collected
+  <strong>{{ reservation.requested_qty|qty }} {{ reservation.unit }}</strong>
+  of <strong>{{ reservation.title }}</strong>.
+  The pickup time is recorded as right now, and a confirmation can't be undone.
+</p>
+
+{% if errors %}
+<ul>
+  {% for error in errors %}<li><strong>{{ error }}</strong></li>{% endfor %}
+</ul>
+{% endif %}
+
+<form method="post">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <p><label>Notes (optional)<br>
+    <textarea name="confirmation_notes" rows="3" cols="50" maxlength="1000">{{ notes }}</textarea></label></p>
+  <button type="submit">Confirm pickup</button>
+</form>
+{% endblock %}
