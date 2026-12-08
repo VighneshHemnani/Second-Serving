@@ -73,8 +73,8 @@ def create_request(listing_id):
         flash("This listing is no longer available.", "error")
         return redirect(url_for("delegate.listings"))
     except request_service.DuplicatePending:
-        flash("You already have a pending request for this listing.", "error")
-        return redirect(url_for("delegate.listing_detail", listing_id=listing_id))
+        flash("Your earlier request for this listing is still awaiting review.", "error")
+        return redirect(url_for("delegate.my_requests", state="PENDING"))
     except request_service.InvalidRequest as error:
         flash(str(error), "error")
         return _listing_page(listing_id, form=request.form, status=400)
