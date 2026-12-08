@@ -36,7 +36,9 @@
     {% endif %}
     {% if req.cancelled_at %}
     <dt>Cancelled</dt><dd>{{ req.cancelled_at | dt }}</dd>
+    {% if req.cancelled_label %}
     <dt>Cancelled by</dt><dd>{{ req.cancelled_label }}</dd>
+    {% endif %}
     <dt>Reason</dt><dd>{{ req.cancellation_reason }}</dd>
     {% endif %}
 </dl>

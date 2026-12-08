@@ -26,7 +26,7 @@
             {{ r.state | title }}{% if r.is_overdue %} <strong>[Overdue]</strong>{% endif %}
             {% if r.state == 'COLLECTED' %}<br>Picked up {{ r.picked_up_at | dt }}{% endif %}
             {% if r.state == 'CANCELLED' %}
-            <br>Cancelled {{ r.cancelled_at | dt }} by {{ r.cancelled_by_name or 'the system' }}
+            <br>Cancelled {{ r.cancelled_at | dt }}{% if r.cancelled_by_name %} by {{ r.cancelled_by_name }}{% endif %}
             <br>Reason: {{ r.cancellation_reason }}
             {% endif %}
         </td>

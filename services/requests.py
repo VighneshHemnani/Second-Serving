@@ -93,13 +93,13 @@ def clean_notes(text):
 
 
 def cancelled_by_label(account_type):
-    """Who cancelled, in the delegate's words. None means the system sweep."""
+    """Describe the recorded cancellation actor for the delegate."""
     if account_type == "NONPROFIT_ADMIN":
         return "Cancelled by your organization"
     if account_type == "DONOR_STAFF":
         return "Cancelled by the donor"
     if account_type is None:
-        return "Cancelled automatically (missed pickup)"
+        return None
     return "Cancelled"
 
 
