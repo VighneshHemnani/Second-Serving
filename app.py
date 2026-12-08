@@ -8,14 +8,14 @@ from flask import (
     Flask, abort, flash, g, redirect, render_template,
     request, session, url_for,
 )
-from psycopg import sql
 from werkzeug.security import check_password_hash
-from business import bp as business_bp
 
+from blueprints.business import bp as business_bp
 from blueprints.delegate import bp as delegate_bp
 from blueprints.nonprofit_admin import bp as nonprofit_admin_bp, dashboard_bp as nonprofit_admin_dashboard_bp
 from db import close_db, get_db
 from filters import register_filters
+from services.accounts import find_account
 
 # Generic placeholder dashboards. Delegate and nonprofit admin have their own blueprints.
 DASHBOARDS = {
@@ -35,23 +35,6 @@ ROLE_HOME = {
 def home_url(account_type):
     endpoint, values = ROLE_HOME[account_type]
     return url_for(endpoint, **values)
-
-
-def find_account(value, *, by_email=False):
-    """Use a fixed column choice and bound values; never interpolate user input."""
-    column = sql.Identifier("email" if by_email else "account_id")
-    query = sql.SQL("""
-        select a.account_id, a.name, a.email, a.account_type, a.credential_hash,
-               a.business_id, a.nonprofit_id,
-               (a.is_active and coalesce(b.is_active, true)
-                            and coalesce(n.is_active, true)) as is_active,
-               coalesce(b.business_name, n.organization_name, 'Platform-wide') as organization
-        from second_serving.account as a
-        left join second_serving.business as b on a.business_id = b.business_id
-        left join second_serving.nonprofit as n on a.nonprofit_id = n.nonprofit_id
-        where a.{} = %s
-    """).format(column)
-    return get_db().execute(query, (value,)).fetchone()
 
 
 def create_app(test_config=None):
@@ -94,7 +77,7 @@ def create_app(test_config=None):
                 abort(400, description="The form expired. Reload the page and try again.")
         account_id = session.get("account_id")
         if account_id is not None:
-            g.user = find_account(account_id)
+            g.user = find_account(get_db(), account_id)
             if not g.user or not g.user["is_active"] or g.user["account_type"] not in ROLE_HOME:
                 session.clear()
                 g.user = None
@@ -121,7 +104,7 @@ def create_app(test_config=None):
         if request.method == "POST":
             email = request.form.get("email", "").strip().lower()
             password = request.form.get("password", "")
-            user = find_account(email, by_email=True) if email and password else None
+            user = find_account(get_db(), email, by_email=True) if email and password else None
             try:
                 valid = bool(user and user["is_active"] and check_password_hash(user["credential_hash"], password))
             except ValueError:

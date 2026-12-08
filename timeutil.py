@@ -21,3 +21,7 @@ def to_local(value):
     if value.tzinfo is None:
         value = value.replace(tzinfo=timezone.utc)
     return value.astimezone(APP_TZ)
+
+
+def format_input_time(value):
+    return "" if value is None else to_local(value).strftime("%Y-%m-%dT%H:%M")

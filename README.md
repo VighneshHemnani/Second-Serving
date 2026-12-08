@@ -1,8 +1,8 @@
 # Second Serving
 
 A simple Flask application connecting businesses with surplus food to nonprofits.
-This first version includes email/password login, logout, and a protected dashboard
-for each of the four account roles. Pages use plain HTML with no custom CSS.
+Includes login, business listings and pickups, and nonprofit requests and reviews.
+The platform-administrator dashboard is currently a placeholder. Pages use plain HTML.
 
 ## Run locally
 
@@ -31,7 +31,8 @@ to your pooled Neon PostgreSQL URL. Keep its SSL parameters; remove any
 `SESSION_COOKIE_SECURE=false` for local HTTP.
 
 Schema changes are in [migrations/README.md](migrations/README.md).
-The existing `second_serving` schema and sample accounts must already exist.
+For a new database, run the migrations in order, then [seeds/sample_data.sql](seeds/sample_data.sql).
+Neon already has the schema and sample data.
 Manually apply the previously prepared `Setup-Test-Accounts.sql` to replace the
 sample password placeholders with real hashes. The login passwords are in the
 separate local credentials file generated with that script.
@@ -56,6 +57,19 @@ only the account ID. Account role, affiliation, and active status are read from
 PostgreSQL on subsequent requests. Inactive accounts or organizations cannot log
 in; users cannot open another role's dashboard. Login/logout forms use CSRF tokens.
 The app does not create tables, load seed data, or change passwords automatically.
+
+## Database code
+
+- `db.py`: one shared connection per HTTP request, closed at teardown.
+- `services/accounts.py`: login and session account lookups.
+- `services/business.py`: business listing and pickup SQL.
+- `services/requests.py`: nonprofit request and reservation SQL.
+- `blueprints/`: routes, forms, access checks, and rendering.
+- `migrations/`: schema changes; `seeds/`: sample data.
+
+Routes use `get_db()` and pass the connection into service functions. Keep SQL
+inside its feature service, bind values as parameters, and wrap multi-statement
+changes and row locks in `with db.transaction():`.
 
 ## Render settings
 
