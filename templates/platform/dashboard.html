@@ -1,14 +1,51 @@
 {% extends 'base.html' %}
 {% block content %}
-<h2>{{ title }}</h2>
-<ul>
-    <li><a href="{{ url_for('platform_admin.organizations', kind='businesses') }}">Businesses</a>: {{ summary.businesses }} total, {{ summary.active_businesses }} active</li>
-    <li><a href="{{ url_for('platform_admin.organizations', kind='nonprofits') }}">Nonprofits</a>: {{ summary.nonprofits }} total, {{ summary.active_nonprofits }} active</li>
-    <li><a href="{{ url_for('platform_admin.accounts') }}">Accounts</a>: {{ summary.accounts }} total, {{ summary.active_accounts }} enabled (organization must also be active)</li>
-    <li>Pending requests: {{ summary.pending }}</li>
-    <li>Awaiting pickup: {{ summary.upcoming }} within their pickup window; {{ summary.overdue }} overdue</li>
-    <li>Completed pickups: {{ summary.collected }}</li>
-</ul>
-<p><a href="{{ url_for('platform_admin.activity_summary') }}">Activity Summary</a></p>
-<p>Overdue reservations may still be awaiting pickup or cancellation.</p>
+    <h1 class="sr-only">Platform overview</h1>
+    <div class="stats">
+        <a class="stat"
+           href="{{ url_for('platform_admin.organizations', kind='businesses') }}">
+            <span class="stat-label">Businesses</span>
+            <strong class="stat-number">{{ summary.businesses }}</strong>
+            <span class="stat-caption">{{ summary.active_businesses }} active businesses</span>
+        </a>
+        <a class="stat"
+           href="{{ url_for('platform_admin.organizations', kind='nonprofits') }}">
+            <span class="stat-label">Nonprofits</span>
+            <strong class="stat-number">{{ summary.nonprofits }}</strong>
+            <span class="stat-caption">{{ summary.active_nonprofits }} active nonprofits</span>
+        </a>
+        <a class="stat stat-tint" href="{{ url_for('platform_admin.accounts') }}">
+            <span class="stat-label">Accounts</span>
+            <strong class="stat-number">{{ summary.accounts }}</strong>
+            <span class="stat-caption">{{ summary.active_accounts }} enabled accounts</span>
+        </a>
+    </div>
+    <section class="panel">
+        <div class="panel-heading">
+            <h2>Requests and pickups</h2>
+            <a href="{{ url_for('platform_admin.activity_summary') }}">Activity Summary</a>
+        </div>
+        <div class="summary-strip">
+            <div>
+                <strong>{{ summary.pending }}</strong><span>pending requests</span>
+            </div>
+            <div>
+                <strong>{{ summary.upcoming + summary.overdue }}</strong><span>awaiting pickup</span>
+            </div>
+            <div>
+                <strong>{{ summary.collected }}</strong><span>completed pickups</span>
+            </div>
+            <div>
+                <strong>{{ summary.overdue }}</strong><span>overdue pickups</span>
+            </div>
+        </div>
+    </section>
+    <div class="page-actions section-gap">
+        <a class="button"
+           href="{{ url_for('platform_admin.new_organization', kind='businesses') }}">+ Add business</a>
+        <a class="button button-secondary"
+           href="{{ url_for('platform_admin.new_organization', kind='nonprofits') }}">+ Add nonprofit</a>
+        <a class="button button-secondary"
+           href="{{ url_for('platform_admin.new_account') }}">+ Add account</a>
+    </div>
 {% endblock %}

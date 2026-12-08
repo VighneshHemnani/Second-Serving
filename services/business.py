@@ -9,13 +9,16 @@ from timeutil import attach_local
 
 LIMITS = {"title": 200, "description": 2000, "food_category": 100, "unit": 30}
 LABELS = {
-    "title": "Title", "description": "Description",
-    "food_category": "Category", "unit": "Unit",
+    "title": "Title",
+    "description": "Description",
+    "food_category": "Category",
+    "unit": "Unit",
 }
 
 
 class NotFound(Exception):
     pass
+
 
 def parse_local_time(text):
     try:
@@ -26,8 +29,15 @@ def parse_local_time(text):
 
 
 def parse_listing_form(values):
-    names = ("title", "description", "food_category", "unit", "offered_qty",
-             "pick_window_start", "pick_window_end")
+    names = (
+        "title",
+        "description",
+        "food_category",
+        "unit",
+        "offered_qty",
+        "pick_window_start",
+        "pick_window_end",
+    )
     form = {name: values.get(name, "").strip() for name in names}
     errors = []
     for name, limit in LIMITS.items():
@@ -76,9 +86,13 @@ def create_listing(db, account_id, values):
             _lock_active_business(db, account_id)
             db.execute(
                 queries.CREATE_LISTING,
-                {**form, "offered_qty": data["qty"],
-                 "pick_window_start": data["start"], "pick_window_end": data["end"],
-                 "account_id": account_id},
+                {
+                    **form,
+                    "offered_qty": data["qty"],
+                    "pick_window_start": data["start"],
+                    "pick_window_end": data["end"],
+                    "account_id": account_id,
+                },
             )
     return form, errors
 
@@ -131,9 +145,14 @@ def update_listing(db, account_id, listing_id, values):
         if not errors:
             db.execute(
                 queries.UPDATE_LISTING,
-                {**form, "offered_qty": data["qty"],
-                 "pick_window_start": data["start"], "pick_window_end": data["end"],
-                 "listing_state": state, "listing_id": listing_id},
+                {
+                    **form,
+                    "offered_qty": data["qty"],
+                    "pick_window_start": data["start"],
+                    "pick_window_end": data["end"],
+                    "listing_state": state,
+                    "listing_id": listing_id,
+                },
             )
     return form, state, errors
 

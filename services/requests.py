@@ -58,6 +58,7 @@ class InvalidRequest(Exception):
 
 # ---------------------------------------------------------------- input parsing
 
+
 def parse_quantity(text):
     try:
         qty = Decimal((text or "").strip())
@@ -144,8 +145,12 @@ def create_request(db, user, listing_id, qty_text, pickup_text, notes_text):
     pickup = parse_pickup(pickup_text)
     notes = clean_notes(notes_text)
     params = {
-        "qty": qty, "pickup": pickup, "notes": notes, "listing_id": listing_id,
-        "account_id": user["account_id"], "nonprofit_id": user["nonprofit_id"],
+        "qty": qty,
+        "pickup": pickup,
+        "notes": notes,
+        "listing_id": listing_id,
+        "account_id": user["account_id"],
+        "nonprofit_id": user["nonprofit_id"],
     }
     try:
         with db.transaction():
@@ -156,7 +161,9 @@ def create_request(db, user, listing_id, qty_text, pickup_text, notes_text):
     except errors.UniqueViolation:
         raise DuplicatePending from None
     except (errors.RaiseException, errors.CheckViolation):
-        raise InvalidRequest("The request could not be saved. Check the details and try again.") from None
+        raise InvalidRequest(
+            "The request could not be saved. Check the details and try again."
+        ) from None
     if row is not None:
         return row["request_id"]
 
@@ -175,6 +182,7 @@ def create_request(db, user, listing_id, qty_text, pickup_text, notes_text):
 
 
 # ------------------------------------------------------------ delegate's requests
+
 
 def count_my_requests_by_state(db, account_id):
     rows = db.execute(
@@ -201,12 +209,15 @@ def get_my_request(db, account_id, request_id):
     ).fetchone()
     if row is None:
         raise NotFound
-    row["cancelled_label"] = cancelled_by_label(row["cancelled_by_type"]) if row["cancelled_at"] else None
+    row["cancelled_label"] = (
+        cancelled_by_label(row["cancelled_by_type"]) if row["cancelled_at"] else None
+    )
     return row
 
 
 # ------------------------------------------------------------ admin: org requests
 # Every query below is scoped to the admin's nonprofit_id (from g.user).
+
 
 def get_org_dashboard(db, nonprofit_id):
     """Counts for the admin dashboard. Overdue is derived: reserved, window ended."""
@@ -260,7 +271,10 @@ def approve_request(db, user, request_id, notes_text=""):
     notes = clean_notes(notes_text)
     try:
         with db.transaction():
-            req = db.execute(queries.LOCK_REQUEST, {"request_id": request_id, "nonprofit_id": user["nonprofit_id"]}).fetchone()
+            req = db.execute(
+                queries.LOCK_REQUEST,
+                {"request_id": request_id, "nonprofit_id": user["nonprofit_id"]},
+            ).fetchone()
             if req is None:
                 raise NotFound
             if req["decision"] is not None:
@@ -282,13 +296,19 @@ def approve_request(db, user, request_id, notes_text=""):
                     "This request has not been approved."
                 )
 
-            reserved = db.execute(queries.RESERVED_QUANTITY, {"listing_id": req["listing_id"]}).fetchone()["reserved"]
+            reserved = db.execute(
+                queries.RESERVED_QUANTITY, {"listing_id": req["listing_id"]}
+            ).fetchone()["reserved"]
             if req["requested_qty"] > listing["offered_qty"] - reserved:
                 raise InsufficientQuantity
 
             db.execute(
                 queries.APPROVE_REQUEST,
-                {"reviewer_account_id": user["account_id"], "notes": notes, "request_id": request_id},
+                {
+                    "reviewer_account_id": user["account_id"],
+                    "notes": notes,
+                    "request_id": request_id,
+                },
             )
             db.execute(
                 queries.CREATE_RESERVATION,
@@ -305,20 +325,28 @@ def reject_request(db, user, request_id, notes_text=""):
         raise InvalidRequest("Enter a reason for rejecting this request.")
     try:
         with db.transaction():
-            req = db.execute(queries.LOCK_REQUEST, {"request_id": request_id, "nonprofit_id": user["nonprofit_id"]}).fetchone()
+            req = db.execute(
+                queries.LOCK_REQUEST,
+                {"request_id": request_id, "nonprofit_id": user["nonprofit_id"]},
+            ).fetchone()
             if req is None:
                 raise NotFound
             if req["decision"] is not None:
                 raise AlreadyReviewed
             db.execute(
                 queries.REJECT_REQUEST,
-                {"reviewer_account_id": user["account_id"], "notes": notes, "request_id": request_id},
+                {
+                    "reviewer_account_id": user["account_id"],
+                    "notes": notes,
+                    "request_id": request_id,
+                },
             )
     except (errors.RaiseException, errors.CheckViolation, errors.UniqueViolation) as error:
         raise _database_refused(error) from None
 
 
 # ------------------------------------------------- admin: reservations and cancel
+
 
 def list_org_reservations(db, nonprofit_id, state=None):
     return db.execute(
@@ -339,7 +367,12 @@ def cancel_reservation(db, user, res_id, reason_text):
     try:
         result = db.execute(
             queries.CANCEL_RESERVATION,
-            {"reason": reason, "account_id": user["account_id"], "res_id": res_id, "nonprofit_id": user["nonprofit_id"]},
+            {
+                "reason": reason,
+                "account_id": user["account_id"],
+                "res_id": res_id,
+                "nonprofit_id": user["nonprofit_id"],
+            },
         )
     except (errors.RaiseException, errors.CheckViolation) as error:
         raise _database_refused(error) from None
@@ -361,6 +394,7 @@ def cancel_reservation(db, user, res_id, reason_text):
 
 
 # ------------------------------------------------------------------ lazy sweep
+
 
 def sweep_missed_pickups(db):
     """Cancel reservations still uncollected GRACE_PERIOD after their pickup window ended.

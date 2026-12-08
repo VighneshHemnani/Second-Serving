@@ -1,41 +1,140 @@
-<!doctype html>
+{% from '_ui.html' import role_label %}
+<!DOCTYPE html>
 <html lang="en">
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>{% if title %}{{ title }} | {% endif %}Second Serving</title>
-</head>
-<body>
-    <header>
-        <h1>Second Serving</h1>
-        <p>Too Good To Go but for catering</p>
-        {% if g.user %}
-        <nav>
-            <a href="{{ url_for('index') }}">My dashboard</a>
-            {% if g.user.account_type == 'DELEGATE' %}
-            <a href="{{ url_for('delegate.listings') }}">Listings</a>
-            <a href="{{ url_for('delegate.my_requests') }}">My requests</a>
-            {% elif g.user.account_type == 'NONPROFIT_ADMIN' %}
-            <a href="{{ url_for('nonprofit_admin.requests_queue') }}">Requests</a>
-            <a href="{{ url_for('nonprofit_admin.reservations') }}">Reservations</a>
-            {% elif g.user.account_type == 'PLATFORM_ADMIN' %}
-            <a href="{{ url_for('platform_admin.organizations', kind='businesses') }}">Businesses</a>
-            <a href="{{ url_for('platform_admin.organizations', kind='nonprofits') }}">Nonprofits</a>
-            <a href="{{ url_for('platform_admin.accounts') }}">Accounts</a>
-            <a href="{{ url_for('platform_admin.activity_summary') }}">Activity Summary</a>
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="theme-color" content="#e5efdf">
+        <title>{% if title %}{{ title }} | {% endif %}Second Serving</title>
+        <link rel="icon" type="image/png" href="{{ url_for('static', filename='logo.png') }}">
+        <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    </head>
+    <body>
+        <a class="skip-link" href="#main">Skip to content</a>
+        <header class="site-header">
+            <div class="header-inner">
+                <div class="topbar">
+                    <a class="brand" href="{{ url_for('index') }}" aria-label="Second Serving home">
+                        <span class="brand-mark" aria-hidden="true"></span>
+                        <span>
+                            <span class="brand-name">Second Serving</span>
+                        </span>
+                    </a>
+                    {% if g.user %}
+                        <div class="user-menu">
+                            <span class="user-avatar" aria-hidden="true">{{ g.user.name[:1]|upper }}</span>
+                            <div>
+                                <span class="user-name">{{ g.user.name }}</span>
+                                <span class="user-role">{{ role_label(g.user.account_type) }}</span>
+                            </div>
+                            <form method="post" action="{{ url_for('logout') }}">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <button class="button-secondary button-small" type="submit">
+                                    Log out
+                                </button>
+                            </form>
+                        </div>
+                    {% endif %}
+                </div>
+                {% if g.user %}
+                    {% set endpoint = request.endpoint or '' %}
+                    {% set organization_kind = (request.view_args or {}).get('kind', '') %}
+                    <nav class="main-nav" aria-label="Main navigation">
+                        {% if g.user.account_type != 'DONOR_STAFF' %}
+                            <a href="{{ url_for('index') }}"
+                               {% if endpoint in [
+                                   'dashboard',
+                                   'delegate.dashboard',
+                                   'nonprofit_admin_dashboard.dashboard',
+                                   'platform_admin_dashboard.dashboard',
+                               ] %}
+                                   aria-current="page"
+                               {% endif %}>Overview</a>
+                        {% endif %}
+                        {% if g.user.account_type == 'DONOR_STAFF' %}
+                            <a href="{{ url_for('business.my_listings') }}"
+                               {% if endpoint in [
+                                   'business.my_listings',
+                                   'business.new_listing',
+                                   'business.edit_listing',
+                               ] %}
+                                   aria-current="page"
+                               {% endif %}>My listings</a>
+                            <a href="{{ url_for('business.my_reservations') }}"
+                               {% if endpoint in [
+                                   'business.my_reservations',
+                                   'business.confirm_pickup',
+                               ] %}
+                                   aria-current="page"
+                               {% endif %}>Reservations</a>
+                        {% elif g.user.account_type == 'DELEGATE' %}
+                            <a href="{{ url_for('delegate.listings') }}"
+                               {% if endpoint in [
+                                   'delegate.listings',
+                                   'delegate.listing_detail',
+                                   'delegate.create_request',
+                               ] %}
+                                   aria-current="page"
+                               {% endif %}>Available listings</a>
+                            <a href="{{ url_for('delegate.my_requests') }}"
+                               {% if endpoint in ['delegate.my_requests','delegate.my_request_detail'] %}
+                                   aria-current="page"
+                               {% endif %}>My requests</a>
+                        {% elif g.user.account_type == 'NONPROFIT_ADMIN' %}
+                            <a href="{{ url_for('nonprofit_admin.requests_queue') }}"
+                               {% if endpoint in [
+                                   'nonprofit_admin.requests_queue',
+                                   'nonprofit_admin.request_review',
+                               ] %}
+                                   aria-current="page"
+                               {% endif %}>Requests</a>
+                            <a href="{{ url_for('nonprofit_admin.reservations') }}"
+                               {% if endpoint == 'nonprofit_admin.reservations' %}
+                                   aria-current="page"
+                               {% endif %}>Reservations</a>
+                        {% elif g.user.account_type == 'PLATFORM_ADMIN' %}
+                            <a href="{{ url_for('platform_admin.organizations', kind='businesses') }}"
+                               {% if organization_kind == 'businesses' %}
+                                   aria-current="page"
+                               {% endif %}>Businesses</a>
+                            <a href="{{ url_for('platform_admin.organizations', kind='nonprofits') }}"
+                               {% if organization_kind == 'nonprofits' %}
+                                   aria-current="page"
+                               {% endif %}>Nonprofits</a>
+                            <a href="{{ url_for('platform_admin.accounts') }}"
+                               {% if endpoint in [
+                                   'platform_admin.accounts',
+                                   'platform_admin.new_account',
+                                   'platform_admin.edit_account',
+                               ] %}
+                                   aria-current="page"
+                               {% endif %}>Accounts</a>
+                            <a href="{{ url_for('platform_admin.activity_summary') }}"
+                               {% if endpoint == 'platform_admin.activity_summary' %}
+                                   aria-current="page"
+                               {% endif %}>Activity Summary</a>
+                        {% endif %}
+                    </nav>
+                {% endif %}
+            </div>
+        </header>
+        <main id="main" class="{{ 'app-main' if g.user else 'auth-main' }}" tabindex="-1">
+            {% block messages %}
+                {% for category, message in get_flashed_messages(with_categories=true) %}
+                    <div class="flash {{ 'flash-error' if category == 'error' else '' }}"
+                         role="{{ 'alert' if category == 'error' else 'status' }}">
+                        {{ message }}
+                    </div>
+                {% endfor %}
+            {% endblock %}
+            {% block content %}
+            {% endblock %}
+        </main>
+        <footer class="site-footer">
+            <span>Second Serving</span>
+            {% if g.user %}
+                <span>Pickup times are shown in New York time.</span>
             {% endif %}
-            <form method="post" action="{{ url_for('logout') }}">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <button type="submit">Log out</button>
-            </form>
-        </nav>
-        {% endif %}
-    </header>
-    <main>
-        {% for category, message in get_flashed_messages(with_categories=true) %}
-        <p role="{{ 'alert' if category == 'error' else 'status' }}">{{ message }}</p>
-        {% endfor %}
-        {% block content %}{% endblock %}
-    </main>
-</body>
+        </footer>
+    </body>
 </html>

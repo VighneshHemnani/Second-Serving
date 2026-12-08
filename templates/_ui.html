@@ -1,0 +1,24 @@
+{% macro badge(state) -%}
+    <span class="badge badge-{{ state|lower }}" data-state="{{ state }}">{{ state|replace('_', ' ') |title }}</span>
+{%- endmacro %}
+
+{% macro role_label(role) -%}
+    {{ {
+        'DONOR_STAFF': 'Business staff',
+        'DELEGATE': 'Nonprofit delegate',
+        'NONPROFIT_ADMIN': 'Nonprofit administrator',
+        'PLATFORM_ADMIN': 'Platform administrator'
+    }.get(role, role) }}
+{%- endmacro %}
+
+{% macro errors(messages) -%}
+    {% if messages %}
+        <ul class="error-list" role="alert">
+            {% for message in messages %}
+                <li>
+                    {{ message }}
+                </li>
+            {% endfor %}
+        </ul>
+    {% endif %}
+{%- endmacro %}

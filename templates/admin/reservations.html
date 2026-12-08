@@ -1,51 +1,106 @@
 {% extends 'base.html' %}
+{% from '_ui.html' import badge %}
 {% block content %}
-<h2>{{ title }}</h2>
-<p>Times are New York time.</p>
-<p>
-    Show:
-    {% if state %}<a href="{{ url_for('nonprofit_admin.reservations') }}">All</a>{% else %}<strong>All</strong>{% endif %}
-    {% for s in states %}
-    | {% if s == state %}<strong>{{ s | title }}</strong>{% else %}<a href="{{ url_for('nonprofit_admin.reservations', state=s) }}">{{ s | title }}</a>{% endif %}
-    {% endfor %}
-</p>
-{% if reservations %}
-<table border="1" cellpadding="4">
-    <tr>
-        <th>Listing</th><th>Delegate</th><th>Quantity</th><th>Planned pickup</th>
-        <th>Pickup window</th><th>Status</th><th>Action</th>
-    </tr>
-    {% for r in reservations %}
-    <tr>
-        <td><a href="{{ url_for('nonprofit_admin.request_review', request_id=r.request_id) }}">{{ r.title }}</a></td>
-        <td>{{ r.delegate_name }}</td>
-        <td>{{ r.requested_qty | qty }} {{ r.unit }}</td>
-        <td>{{ (r.planned_pickup_at | dt) or 'Not given' }}</td>
-        <td>{{ r.pick_window_start | dt }} to {{ r.pick_window_end | dt }}</td>
-        <td>
-            {{ r.state | title }}{% if r.is_overdue %} <strong>[Overdue]</strong>{% endif %}
-            {% if r.state == 'COLLECTED' %}<br>Picked up {{ r.picked_up_at | dt }}{% endif %}
-            {% if r.state == 'CANCELLED' %}
-            <br>Cancelled {{ r.cancelled_at | dt }}{% if r.cancelled_by_name %} by {{ r.cancelled_by_name }}{% endif %}
-            <br>Reason: {{ r.cancellation_reason }}
-            {% endif %}
-        </td>
-        <td>
-            {% if r.state == 'RESERVED' %}
-            <form method="post" action="{{ url_for('nonprofit_admin.cancel_reservation', res_id=r.res_id) }}"
-                  onsubmit="this.querySelector('button[type=submit]').disabled = true">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <label for="reason-{{ r.res_id }}">Reason (required)</label><br>
-                <input id="reason-{{ r.res_id }}" name="cancellation_reason" type="text"
-                       maxlength="500" required>
-                <button type="submit">Cancel reservation</button>
-            </form>
-            {% endif %}
-        </td>
-    </tr>
-    {% endfor %}
-</table>
-{% else %}
-<p>No reservations{% if state %} with status {{ state | title }}{% endif %}.</p>
-{% endif %}
+    <div class="page-heading">
+        <div>
+            <p class="eyebrow">{{ g.user.organization }}</p>
+            <h1>Reservations</h1>
+        </div>
+    </div>
+    <section class="panel">
+        <nav class="filter-tabs" aria-label="Filter reservations by status">
+            <a href="{{ url_for('nonprofit_admin.reservations') }}"
+               class="{{ 'is-active' if not state else '' }}"
+               {% if not state %}
+                   aria-current="page"
+               {% endif %}>All</a>
+            {% for s in states %}
+                <a href="{{ url_for('nonprofit_admin.reservations', state=s) }}"
+                   class="{{ 'is-active' if s==state else '' }}"
+                   {% if s==state %}
+                       aria-current="page"
+                   {% endif %}>{{ s|title }}</a>
+            {% endfor %}
+        </nav>
+        {% if reservations %}
+            <div class="table-wrap" tabindex="0" aria-label="Organization reservations">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Listing / delegate</th>
+                            <th>Quantity</th>
+                            <th>Pickup plan</th>
+                            <th>Status & details</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for r in reservations %}
+                            <tr>
+                                <td>
+                                    <a href="{{ url_for(
+                                        'nonprofit_admin.request_review',
+                                        request_id=r.request_id,
+                                    ) }}">{{ r.title }}</a>
+                                    <span class="cell-meta">{{ r.delegate_name }}</span>
+                                </td>
+                                <td class="nowrap">{{ r.requested_qty|qty }} {{ r.unit }}</td>
+                                <td>
+                                    {{ (r.planned_pickup_at|dt) or 'Not given' }}
+                                    <span class="cell-meta">Window: {{ r.pick_window_start|dt }}
+                                    <br>
+                                to {{ r.pick_window_end|dt }}</span>
+                            </td>
+                            <td>
+                                {{ badge(r.state) }}
+                                {% if r.is_overdue %}
+                                    {{ badge("OVERDUE") }}
+                                {% endif %}
+                                {% if r.state=='COLLECTED' %}
+                                    <span class="cell-meta">Picked up {{ r.picked_up_at|dt }}</span>
+                                {% endif %}
+                                {% if r.state=='CANCELLED' %}
+                                    <span class="cell-meta">Cancelled {{ r.cancelled_at|dt }}
+                                        {% if r.cancelled_by_name %}
+                                            by {{ r.cancelled_by_name }}
+                                        {% endif %}
+                                    </span>
+                                    <span class="cell-meta">Reason: {{ r.cancellation_reason }}</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if r.state=='RESERVED' %}
+                                    <form class="compact-form"
+                                          method="post"
+                                          action="{{ url_for(
+                                              'nonprofit_admin.cancel_reservation',
+                                              res_id=r.res_id,
+                                          ) }}"
+                                          onsubmit="this.querySelector('button[type=submit]').disabled
+                                          = true">
+                                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                        <label for="reason-{{ r.res_id }}">
+                                            Cancellation reason
+                                            <input id="reason-{{ r.res_id }}" name="cancellation_reason" maxlength="500" required>
+                                        </label>
+                                        <button type="submit" class="button-danger button-small">
+                                            Cancel reservation
+                                        </button>
+                                    </form>
+                                {% else %}
+                                    <span class="muted">—</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <div class="empty-state">
+            <h2>No matching reservations.</h2>
+            <p>Food appears here once a request has been approved.</p>
+        </div>
+    {% endif %}
+</section>
 {% endblock %}

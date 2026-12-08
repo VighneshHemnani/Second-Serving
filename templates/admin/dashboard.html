@@ -1,29 +1,78 @@
 {% extends 'base.html' %}
 {% block content %}
-<h2>{{ title }}</h2>
-<p>Welcome, {{ g.user.name }} ({{ g.user.organization }}). Times are New York time.</p>
-
-<ul>
-    <li><a href="{{ url_for('nonprofit_admin.requests_queue', state='PENDING') }}">Pending requests</a>: {{ summary.pending }}</li>
-    <li><a href="{{ url_for('nonprofit_admin.requests_queue', state='RESERVED') }}">Upcoming pickups</a>: {{ summary.upcoming }}</li>
-    <li>Overdue pickups: {{ summary.overdue }}</li>
-</ul>
-
-<h3>Next pickups</h3>
-{% if upcoming %}
-<table border="1" cellpadding="4">
-    <tr><th>Listing</th><th>Delegate</th><th>Quantity</th><th>Planned pickup</th><th>Pickup window</th></tr>
-    {% for r in upcoming %}
-    <tr>
-        <td><a href="{{ url_for('nonprofit_admin.request_review', request_id=r.request_id) }}">{{ r.title }}</a></td>
-        <td>{{ r.delegate_name }}</td>
-        <td>{{ r.requested_qty | qty }} {{ r.unit }}</td>
-        <td>{{ (r.planned_pickup_at | dt) or 'Not given' }}</td>
-        <td>{{ r.pick_window_start | dt }} to {{ r.pick_window_end | dt }}</td>
-    </tr>
-    {% endfor %}
-</table>
-{% else %}
-<p>No upcoming pickups.</p>
-{% endif %}
+    <div class="page-heading">
+        <div>
+            <h1>{{ g.user.organization }}</h1>
+        </div>
+        <a class="button"
+           href="{{ url_for('nonprofit_admin.requests_queue', state='PENDING') }}">Review pending requests →</a>
+    </div>
+    <div class="stats">
+        <a class="stat"
+           href="{{ url_for('nonprofit_admin.requests_queue', state='PENDING') }}">
+            <span class="stat-label">Pending requests</span>
+            <strong class="stat-number">{{ summary.pending }}</strong>
+            <span class="stat-caption">Awaiting your review</span>
+        </a>
+        <a class="stat stat-tint"
+           href="{{ url_for('nonprofit_admin.reservations', state='RESERVED') }}">
+            <span class="stat-label">Upcoming pickups</span>
+            <strong class="stat-number">{{ summary.upcoming }}</strong>
+            <span class="stat-caption">Within the pickup window</span>
+        </a>
+        <a class="stat"
+           href="{{ url_for('nonprofit_admin.reservations', state='RESERVED') }}">
+            <span class="stat-label">Overdue pickups</span>
+            <strong class="stat-number">{{ summary.overdue }}</strong>
+            <span class="stat-caption">May need your attention</span>
+        </a>
+    </div>
+    <section class="panel">
+        <div class="panel-heading">
+            <div>
+                <h2>Next pickups</h2>
+                <p>Approved food reservations with upcoming pickup windows.</p>
+            </div>
+            <a href="{{ url_for('nonprofit_admin.reservations') }}">All reservations →</a>
+        </div>
+        {% if upcoming %}
+            <div class="table-wrap" tabindex="0" aria-label="Upcoming pickups">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Listing</th>
+                            <th>Delegate</th>
+                            <th>Quantity</th>
+                            <th>Planned pickup</th>
+                            <th>Pickup window</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for r in upcoming %}
+                            <tr>
+                                <td>
+                                    <a href="{{ url_for(
+                                        'nonprofit_admin.request_review',
+                                        request_id=r.request_id,
+                                    ) }}">{{ r.title }}</a>
+                                </td>
+                                <td>{{ r.delegate_name }}</td>
+                                <td class="nowrap">{{ r.requested_qty|qty }} {{ r.unit }}</td>
+                                <td>{{ (r.planned_pickup_at|dt) or 'Not given' }}</td>
+                                <td>
+                                    {{ r.pick_window_start|dt }}
+                                    <span class="cell-meta">to {{ r.pick_window_end|dt }}</span>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <div class="empty-state">
+                <h2>No upcoming pickups.</h2>
+                <p>Approved requests will appear here once food is reserved.</p>
+            </div>
+        {% endif %}
+    </section>
 {% endblock %}

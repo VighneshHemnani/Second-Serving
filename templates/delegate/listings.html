@@ -1,27 +1,73 @@
 {% extends 'base.html' %}
 {% block content %}
-<h2>{{ title }}</h2>
-<form method="get">
-    <label><input type="checkbox" name="future_only" value="1" {% if future_only %}checked{% endif %}> Future pickup windows only</label>
-    <button>Apply</button> <a href="{{ url_for('delegate.listings') }}">Clear filter</a>
-</form>
-{% if listings %}
-<table border="1" cellpadding="4">
-    <tr>
-        <th>Listing</th><th>Donor</th><th>Category</th><th>Available</th>
-        <th>Pickup window</th>
-    </tr>
-    {% for l in listings %}
-    <tr>
-        <td><a href="{{ url_for('delegate.listing_detail', listing_id=l.listing_id) }}">{{ l.title }}</a></td>
-        <td>{{ l.business_name }}</td>
-        <td>{{ l.food_category }}</td>
-        <td>{{ l.available_qty | qty }} of {{ l.offered_qty | qty }} {{ l.unit }}</td>
-        <td>{{ l.pick_window_start | dt }} to {{ l.pick_window_end | dt }}</td>
-    </tr>
-    {% endfor %}
-</table>
-{% else %}
-<p>There are no open listings matching this filter.</p>
-{% endif %}
+    <div class="page-heading">
+        <div>
+            <h1>Available listings</h1>
+        </div>
+        <a class="button button-secondary" href="{{ url_for('delegate.my_requests') }}">My requests →</a>
+    </div>
+    <section class="panel">
+        <form class="filters" method="get">
+            <label class="checkbox-label">
+                <input type="checkbox"
+                       name="future_only"
+                       value="1"
+                       {% if future_only %}
+                           checked
+                       {% endif %}>
+                Future pickup windows only
+            </label>
+            <button class="button-secondary">Apply</button>
+            <a href="{{ url_for('delegate.listings') }}">Clear filter</a>
+        </form>
+        {% if listings %}
+            <div class="table-wrap" tabindex="0" aria-label="Available food listings">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Listing</th>
+                            <th>Donor</th>
+                            <th>Category</th>
+                            <th>Available</th>
+                            <th>Pickup window</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for l in listings %}
+                            <tr>
+                                <td>
+                                    <a href="{{ url_for(
+                                        'delegate.listing_detail',
+                                        listing_id=l.listing_id,
+                                    ) }}">{{ l.title }}</a>
+                                </td>
+                                <td>{{ l.business_name }}</td>
+                                <td>{{ l.food_category }}</td>
+                                <td>
+                                    <span class="cell-main nowrap">{{ l.available_qty|qty }} {{ l.unit }}</span>
+                                    <span class="cell-meta">of {{ l.offered_qty|qty }} offered</span>
+                                </td>
+                                <td>
+                                    {{ l.pick_window_start|dt }}
+                                    <span class="cell-meta">to {{ l.pick_window_end|dt }}</span>
+                                </td>
+                                <td>
+                                    <a href="{{ url_for(
+                                        'delegate.listing_detail',
+                                        listing_id=l.listing_id,
+                                    ) }}">View listing →</a>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <div class="empty-state">
+                <h2>No matching listings right now.</h2>
+                <p>Try clearing the filter, or check back for new surplus food.</p>
+            </div>
+        {% endif %}
+    </section>
 {% endblock %}

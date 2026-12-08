@@ -1,26 +1,73 @@
 {% extends 'base.html' %}
+{% from '_ui.html' import badge %}
 {% block content %}
-<h2>{{ title }}</h2>
-<p>
-    Show:
-    {% if state %}<a href="{{ url_for('delegate.my_requests') }}">All</a>{% else %}<strong>All</strong>{% endif %}
-    {% for s in states %}
-    | {% if s == state %}<strong>{{ s | title }}</strong>{% else %}<a href="{{ url_for('delegate.my_requests', state=s) }}">{{ s | title }}</a>{% endif %}
-    {% endfor %}
-</p>
-{% if requests %}
-<table border="1" cellpadding="4">
-    <tr><th>Listing</th><th>Quantity</th><th>Submitted</th><th>Status</th></tr>
-    {% for r in requests %}
-    <tr>
-        <td><a href="{{ url_for('delegate.my_request_detail', request_id=r.request_id) }}">{{ r.title }}</a></td>
-        <td>{{ r.requested_qty | qty }} {{ r.unit }}</td>
-        <td>{{ r.submitted_at | dt }}</td>
-        <td>{{ r.state | title }}{% if r.is_overdue %} <strong>[Overdue]</strong>{% endif %}</td>
-    </tr>
-    {% endfor %}
-</table>
-{% else %}
-<p>No requests{% if state %} with status {{ state | title }}{% endif %}.</p>
-{% endif %}
+    <div class="page-heading">
+        <div>
+            <p class="eyebrow">{{ g.user.organization }}</p>
+            <h1>My requests</h1>
+        </div>
+        <a class="button" href="{{ url_for('delegate.listings') }}">Browse listings →</a>
+    </div>
+    <section class="panel">
+        <nav class="filter-tabs" aria-label="Filter requests by status">
+            <a href="{{ url_for('delegate.my_requests') }}"
+               class="{{ 'is-active' if not state else '' }}"
+               {% if not state %}
+                   aria-current="page"
+               {% endif %}>All</a>
+            {% for s in states %}
+                <a href="{{ url_for('delegate.my_requests', state=s) }}"
+                   class="{{ 'is-active' if s==state else '' }}"
+                   {% if s==state %}
+                       aria-current="page"
+                   {% endif %}>{{ s|title }}</a>
+            {% endfor %}
+        </nav>
+        {% if requests %}
+            <div class="table-wrap" tabindex="0" aria-label="Your requests">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Listing</th>
+                            <th>Quantity</th>
+                            <th>Submitted</th>
+                            <th>Status</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for r in requests %}
+                            <tr>
+                                <td>
+                                    <a href="{{ url_for(
+                                        'delegate.my_request_detail',
+                                        request_id=r.request_id,
+                                    ) }}">{{ r.title }}</a>
+                                </td>
+                                <td class="nowrap">{{ r.requested_qty|qty }} {{ r.unit }}</td>
+                                <td>{{ r.submitted_at|dt }}</td>
+                                <td>
+                                    {{ badge(r.state) }}
+                                    {% if r.is_overdue %}
+                                        {{ badge("OVERDUE") }}
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <a href="{{ url_for(
+                                        'delegate.my_request_detail',
+                                        request_id=r.request_id,
+                                    ) }}">Details →</a>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <div class="empty-state">
+                <h2>No requests{{ ' with status '+state|title if state else '' }}.</h2>
+                <p>Your food requests will appear here once submitted.</p>
+            </div>
+        {% endif %}
+    </section>
 {% endblock %}

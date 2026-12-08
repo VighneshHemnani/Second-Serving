@@ -1,36 +1,71 @@
 {% extends 'base.html' %}
+{% from '_ui.html' import badge %}
 {% block content %}
-<h2>My Listings</h2>
-{% for message in get_flashed_messages() %}<p><strong>{{ message }}</strong></p>{% endfor %}
-<p>
-  <a href="{{ url_for('business.new_listing') }}">Post a new listing</a> |
-  <a href="{{ url_for('business.my_reservations') }}">Reservations</a>
-</p>
-
-{% if listings %}
-<table border="1" cellpadding="6">
-  <thead>
-    <tr>
-      <th>ID</th><th>Title</th><th>Category</th><th>Offered</th>
-      <th>Available</th><th>Pickup window</th><th>Status</th><th></th>
-    </tr>
-  </thead>
-  <tbody>
-    {% for l in listings %}
-    <tr>
-      <td>{{ l.listing_id }}</td>
-      <td>{{ l.title }}</td>
-      <td>{{ l.food_category }}</td>
-      <td>{{ l.offered_qty|qty }} {{ l.unit }}</td>
-      <td>{{ l.available_qty|qty }} {{ l.unit }}</td>
-      <td>{{ l.pick_window_start|local_time }} to {{ l.pick_window_end|local_time }}</td>
-      <td>{{ l.listing_state }}</td>
-      <td><a href="{{ url_for('business.edit_listing', listing_id=l.listing_id) }}">Edit</a></td>
-    </tr>
-    {% endfor %}
-  </tbody>
-</table>
-{% else %}
-<p>You haven't posted any listings yet.</p>
-{% endif %}
+    <div class="page-heading">
+        <div>
+            <p class="eyebrow">{{ g.user.organization }}</p>
+            <h1>My Listings</h1>
+        </div>
+        <a class="button button-icon"
+           href="{{ url_for('business.new_listing') }}"
+           aria-label="Post a listing"
+           title="Post a listing"><span aria-hidden="true">+</span></a>
+    </div>
+    <section class="panel">
+        <div class="panel-heading">
+            <div>
+                <h2>Your food listings</h2>
+                <p>Available quantities account for reservations and completed pickups.</p>
+            </div>
+            <a href="{{ url_for('business.my_reservations') }}">Reservations →</a>
+        </div>
+        {% if listings %}
+            <div class="table-wrap" tabindex="0" aria-label="Your food listings">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Listing</th>
+                            <th>Category</th>
+                            <th>Offered</th>
+                            <th>Available</th>
+                            <th>Pickup window</th>
+                            <th>Status</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for l in listings %}
+                            <tr>
+                                <td class="record-id">#{{ l.listing_id }}</td>
+                                <td>
+                                    <span class="cell-main">{{ l.title }}</span>
+                                </td>
+                                <td>{{ l.food_category }}</td>
+                                <td class="nowrap">{{ l.offered_qty|qty }} {{ l.unit }}</td>
+                                <td class="nowrap">{{ l.available_qty|qty }} {{ l.unit }}</td>
+                                <td>
+                                    {{ l.pick_window_start|local_time }}
+                                    <span class="cell-meta">to {{ l.pick_window_end|local_time }}</span>
+                                </td>
+                                <td>{{ badge(l.listing_state) }}</td>
+                                <td>
+                                    <a href="{{ url_for(
+                                        'business.edit_listing',
+                                        listing_id=l.listing_id,
+                                    ) }}">Edit →</a>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <div class="empty-state">
+                <h2>No listings yet.</h2>
+                <p>Post a listing to add food.</p>
+                <a class="button" href="{{ url_for('business.new_listing') }}">Post a listing →</a>
+            </div>
+        {% endif %}
+    </section>
 {% endblock %}

@@ -1,2 +1,10 @@
 {% extends 'base.html' %}
-{% block content %}<h2>{{ title }}</h2><p role="alert">{{ message }}</p><p>Use the navigation above to return to a list.</p>{% endblock %}
+{% block content %}
+    <section class="panel form-panel">
+        <div class="empty-state">
+            <h1>{{ title }}</h1>
+            <p class="section-gap" role="alert">{{ message }}</p>
+            <a class="button" href="{{ url_for('index') }}">Back to overview →</a>
+        </div>
+    </section>
+{% endblock %}

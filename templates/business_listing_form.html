@@ -1,46 +1,97 @@
 {% extends 'base.html' %}
+{% from '_ui.html' import errors as show_errors %}
 {% block content %}
-<h2>{{ heading }}</h2>
-<p><a href="{{ url_for('business.my_listings') }}">Back to my listings</a></p>
-
-{% if errors %}
-<ul>
-  {% for error in errors %}<li><strong>{{ error }}</strong></li>{% endfor %}
-</ul>
-{% endif %}
-
-<form method="post">
-  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-
-  <p><label>Title<br>
-    <input type="text" name="title" maxlength="200" size="50" required value="{{ form.title }}"></label></p>
-
-  <p><label>Description<br>
-    <textarea name="description" rows="4" cols="50" maxlength="2000" required>{{ form.description }}</textarea></label></p>
-
-  <p><label>Category (for example Bakery, Produce, Prepared food)<br>
-    <input type="text" name="food_category" maxlength="100" required value="{{ form.food_category }}"></label></p>
-
-  <p><label>Unit (for example items, kg, boxes, meals)<br>
-    <input type="text" name="unit" maxlength="30" required value="{{ form.unit }}"></label></p>
-
-  <p><label>Quantity offered<br>
-    <input type="number" name="offered_qty" min="0.001" step="0.001" required value="{{ form.offered_qty }}"></label></p>
-
-  <p><label>Pickup window starts (New York time)<br>
-    <input type="datetime-local" name="pick_window_start" required value="{{ form.pick_window_start }}"></label></p>
-
-  <p><label>Pickup window ends (New York time)<br>
-    <input type="datetime-local" name="pick_window_end" required value="{{ form.pick_window_end }}"></label></p>
-
-  {% if is_edit %}
-  <p><label>Status<br>
-    <select name="listing_state">
-      <option value="OPEN" {% if state =='OPEN' %}selected{% endif %}>OPEN (accepting requests)</option>
-      <option value="CLOSED" {% if state =='CLOSED' %}selected{% endif %}>CLOSED</option>
-    </select></label></p>
-  {% endif %}
-
-  <button type="submit">{% if is_edit %}Save changes{% else %}Post listing{% endif %}</button>
-</form>
+    <a class="back-link" href="{{ url_for('business.my_listings') }}">Back to my listings</a>
+    <div class="page-heading">
+        <div>
+            <p class="eyebrow">{{ g.user.organization }}</p>
+            <h1>{{ heading }}</h1>
+        </div>
+    </div>
+    <section class="panel form-panel">
+        {{ show_errors(errors) }}
+        <form method="post">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="form-grid">
+                <label for="title" class="field-full">
+                    Title
+                    <input id="title"
+                           name="title"
+                           maxlength="200"
+                           required
+                           value="{{ form.title }}"
+                           placeholder="What food are you sharing?">
+                </label>
+                <label for="description" class="field-full">
+                    Description
+                    <textarea
+                        id="description"
+                        name="description"
+                        rows="4"
+                        maxlength="2000"
+                        required
+                    >{{ form.description }}</textarea>
+                </label>
+                <label for="food_category">
+                    Category
+                    <input id="food_category"
+                           name="food_category"
+                           maxlength="100"
+                           required
+                           value="{{ form.food_category }}">
+                    <span class="hint">For example: Bakery, Produce, Prepared food.</span>
+                </label>
+                <label for="unit">
+                    Unit
+                    <input id="unit" name="unit" maxlength="30" required value="{{ form.unit }}">
+                    <span class="hint">For example: items, kg, boxes, meals.</span>
+                </label>
+                <label for="offered_qty">
+                    Quantity offered
+                    <input id="offered_qty"
+                           type="number"
+                           name="offered_qty"
+                           min="0.001"
+                           step="0.001"
+                           required
+                           value="{{ form.offered_qty }}">
+                </label>
+                {% if is_edit %}
+                    <label for="listing_state">
+                        Status
+                        <select id="listing_state" name="listing_state">
+                            <option value="OPEN" {% if state=='OPEN' %}selected{% endif %}>
+                                Open · accepting requests
+                            </option>
+                            <option value="CLOSED" {% if state=='CLOSED' %}selected{% endif %}>
+                                Closed
+                            </option>
+                        </select>
+                    </label>
+                {% endif %}
+                <label for="pick_window_start">
+                    Pickup window starts
+                    <input id="pick_window_start"
+                           type="datetime-local"
+                           name="pick_window_start"
+                           required
+                           value="{{ form.pick_window_start }}">
+                    <span class="hint">New York time.</span>
+                </label>
+                <label for="pick_window_end">
+                    Pickup window ends
+                    <input id="pick_window_end"
+                           type="datetime-local"
+                           name="pick_window_end"
+                           required
+                           value="{{ form.pick_window_end }}">
+                    <span class="hint">New York time.</span>
+                </label>
+            </div>
+            <div class="form-actions">
+                <button type="submit">{{ 'Save changes' if is_edit else 'Post listing' }}</button>
+                <a class="button button-secondary" href="{{ url_for('business.my_listings') }}">Cancel</a>
+            </div>
+        </form>
+    </section>
 {% endblock %}
