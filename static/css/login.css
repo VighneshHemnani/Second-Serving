@@ -1,0 +1,112 @@
+.auth-main {
+    width: min(1120px, 100%);
+    margin: auto;
+    min-height: calc(100vh - 145px);
+    display: grid;
+    place-items: center;
+    padding: 48px 34px;
+}
+
+.auth-layout {
+    display: grid;
+    grid-template-columns: 1.15fr 1fr;
+    gap: 52px;
+    align-items: center;
+    width: 100%;
+}
+
+.auth-story {
+    background: #e5edda;
+    border: 1px solid #d6e1ca;
+    border-radius: 16px;
+    padding: 39px;
+}
+
+.story-logo {
+    width: 100px;
+    height: 100px;
+    margin-bottom: 36px;
+    background-color: #59734b;
+}
+
+.auth-story h1 {
+    font-size: clamp(2.6rem, 3.5vw, 3.5rem);
+    letter-spacing: -.055em;
+    line-height: 1.08;
+    font-weight: 600;
+    margin: 12px 0 18px;
+}
+
+.auth-story > p:last-of-type {
+    color: #67765e;
+    max-width: 350px;
+}
+
+.story-steps {
+    list-style: none;
+    padding: 0;
+    margin: 29px 0 0;
+    border-top: 1px solid #ccd9bf;
+}
+
+.story-steps li {
+    display: flex;
+    gap: 13px;
+    padding-top: 13px;
+    color: #5a6f4d;
+    font-size: .87rem;
+}
+
+.story-steps span {
+    color: #627754;
+    font-variant-numeric: tabular-nums;
+    font-size: .78rem;
+    padding-top: 2px;
+}
+
+.login-panel {
+    width: 100%;
+    padding: 32px;
+}
+
+.login-panel h2 {
+    font-size: 1.65rem;
+}
+
+.login-panel form {
+    margin-top: 29px;
+    display: grid;
+    gap: 20px;
+}
+
+.login-panel button {
+    margin-top: 4px;
+    width: 100%;
+}
+
+.login-help {
+    border-top: 1px solid #e4eadc;
+    padding-top: 20px;
+    margin-top: 25px;
+    font-size: .82rem !important;
+}
+
+.login-panel .flash {
+    margin: 22px 0 0;
+}
+
+@media (max-width: 1100px) {
+    .auth-layout {
+        gap: 28px;
+    }
+
+    .auth-story {
+        padding: 30px;
+    }
+}
+
+@media (max-width: 760px) {
+    .auth-layout {
+        grid-template-columns: 1fr;
+    }
+}

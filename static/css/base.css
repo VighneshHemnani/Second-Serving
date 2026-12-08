@@ -1,0 +1,118 @@
+:root {
+    font: 15px/1.5 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    color: #263c30;
+    background: #f4f7f1;
+    --ink: #263c30;
+    --muted: #657367;
+    --green: #365e45;
+    --mint: #e5efdf;
+    --border: #dce4d7;
+    --surface: #fffefa;
+    --red: #884a41;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+}
+
+h1,
+h2,
+h3,
+p,
+dl {
+    margin: 0;
+}
+
+h1 {
+    font-size: clamp(1.8rem, 2.3vw, 2.45rem);
+    line-height: 1.18;
+    letter-spacing: -.045em;
+    font-weight: 650;
+}
+
+h2 {
+    font-size: 1.17rem;
+    letter-spacing: -.025em;
+    line-height: 1.35;
+    font-weight: 650;
+}
+
+h3 {
+    font-size: 1rem;
+    font-weight: 650;
+}
+
+p + p {
+    margin-top: .7rem;
+}
+
+a {
+    color: var(--green);
+    text-underline-offset: 3px;
+}
+
+a:hover {
+    color: #1f462d;
+}
+
+button,
+input,
+select,
+textarea {
+    font: inherit;
+}
+
+:focus-visible {
+    outline: 3px solid #6d9476;
+    outline-offset: 3px;
+}
+
+small,
+.muted,
+.hint {
+    color: var(--muted);
+}
+
+.hint {
+    margin-top: .45rem;
+    font-size: .83rem;
+    font-weight: 400;
+}
+
+.eyebrow {
+    color: var(--muted);
+    font-size: .76rem;
+    font-weight: 650;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+}
+
+.nowrap {
+    white-space: nowrap;
+}
+
+.number {
+    text-align: right;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    * {
+        transition: none !important;
+    }
+}
+
+.sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+}

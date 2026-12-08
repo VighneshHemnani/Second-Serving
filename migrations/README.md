@@ -1,8 +1,7 @@
-# Database migrations
+# Database setup
 
-- `001_initial_schema.sql`: original six-table schema.
-- `002_nonprofit_support.sql`: nonprofit views and cancellation-account foreign key.
-- `003_one_pending_request.sql`: one pending request per delegate per listing.
+For a new database, run the numbered SQL files once in order, then load
+[sample data](../seeds/sample_data.sql). Skip these steps on the shared Neon database.
 
-Run manually in order, once per database. Neon already has 001–003.
-Keep sample inserts separate. Add future schema changes as new numbered files.
+The sample passwords are placeholders. Run the team's separate
+`Setup-Test-Accounts.sql` script to enable test logins.

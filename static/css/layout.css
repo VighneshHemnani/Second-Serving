@@ -1,0 +1,254 @@
+.site-header {
+    background: #fbfcf8;
+    border-bottom: 1px solid var(--border);
+}
+
+.header-inner,
+.app-main,
+.site-footer {
+    width: min(1360px, 100%);
+    margin-inline: auto;
+    padding-inline: clamp(24px, 3.4vw, 52px);
+}
+
+.topbar {
+    min-height: 87px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+}
+
+.brand {
+    display: inline-flex;
+    gap: 12px;
+    align-items: center;
+    color: var(--ink);
+    text-decoration: none;
+}
+
+.brand-mark,
+.story-logo {
+    display: block;
+    flex: none;
+    width: 43px;
+    height: 43px;
+    background-color: #385f44;
+    -webkit-mask: url("../logo.png") center / contain no-repeat;
+    mask: url("../logo.png") center / contain no-repeat;
+}
+
+.brand-name {
+    display: block;
+    font-size: 1.35rem;
+    font-weight: 650;
+    letter-spacing: -.045em;
+}
+
+.user-menu {
+    display: flex;
+    align-items: center;
+    gap: 13px;
+}
+
+.user-menu form {
+    margin-left: 10px;
+}
+
+.user-avatar {
+    width: 35px;
+    height: 35px;
+    border-radius: 50%;
+    background: #e3eddb;
+    display: grid;
+    place-items: center;
+    font-size: .9rem;
+    color: #4b6c4c;
+}
+
+.user-name {
+    display: block;
+    font-size: .88rem;
+    font-weight: 600;
+}
+
+.user-role {
+    display: block;
+    font-size: .76rem;
+    color: var(--muted);
+}
+
+.main-nav {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding-bottom: 10px;
+}
+
+.main-nav a {
+    padding: 8px 15px;
+    border-radius: 6px;
+    color: #667363;
+    font-size: .88rem;
+    text-decoration: none;
+}
+
+.main-nav a:hover {
+    background: #eef3e9;
+    color: var(--ink);
+}
+
+.main-nav a[aria-current="page"] {
+    background: var(--mint);
+    color: #34503b;
+    font-weight: 600;
+}
+
+.app-main {
+    padding-top: 34px;
+    padding-bottom: 42px;
+    min-height: calc(100vh - 195px);
+}
+
+.page-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 25px;
+    margin-bottom: 26px;
+}
+
+.page-heading h1 {
+    margin-top: 6px;
+}
+
+.page-heading p:not(.eyebrow) {
+    margin-top: 8px;
+    color: var(--muted);
+    max-width: 750px;
+}
+
+.page-actions,
+.form-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.summary-grid {
+    display: grid;
+    grid-template-columns: 1.2fr 1fr;
+    gap: 20px;
+    align-items: start;
+}
+
+.summary-grid .panel + .panel {
+    margin: 0;
+}
+
+.section-gap {
+    margin-top: 22px;
+}
+
+.form-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+}
+
+.field-full {
+    grid-column: 1 / -1;
+}
+
+.form-panel {
+    max-width: 860px;
+}
+
+.form-sidebar {
+    display: grid;
+    grid-template-columns: minmax(0, 1.6fr) minmax(270px, .9fr);
+    gap: 22px;
+    align-items: start;
+}
+
+.form-sidebar > .panel + .panel {
+    margin-top: 0;
+}
+
+.stack {
+    display: grid;
+    gap: 18px;
+}
+
+.stack > .panel + .panel {
+    margin-top: 0;
+}
+
+.detail-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.3fr) minmax(300px, 1fr);
+    gap: 22px;
+    align-items: start;
+}
+
+.detail-grid .panel + .panel {
+    margin-top: 0;
+}
+
+.site-footer {
+    display: flex;
+    justify-content: space-between;
+    gap: 20px;
+    padding-block: 18px;
+    border-top: 1px solid var(--border);
+    color: #6b7865;
+    font-size: .76rem;
+}
+
+.skip-link {
+    position: absolute;
+    top: -100px;
+    left: 20px;
+    z-index: 5;
+    padding: 10px 15px;
+    background: var(--surface);
+}
+
+.skip-link:focus {
+    top: 10px;
+}
+
+@media (max-width: 1100px) {
+    .header-inner,
+    .app-main,
+    .site-footer {
+        padding-inline: 24px;
+    }
+
+    .form-sidebar {
+        grid-template-columns: minmax(0, 1.4fr) minmax(270px, 1fr);
+    }
+}
+
+@media (max-width: 760px) {
+    .form-sidebar,
+    .detail-grid,
+    .summary-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .user-avatar,
+    .user-menu > div {
+        display: none;
+    }
+
+    .main-nav {
+        overflow-x: auto;
+        white-space: nowrap;
+    }
+
+    .page-heading {
+        flex-wrap: wrap;
+    }
+}

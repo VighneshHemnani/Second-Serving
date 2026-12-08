@@ -7,7 +7,10 @@
         <meta name="theme-color" content="#e5efdf">
         <title>{% if title %}{{ title }} | {% endif %}Second Serving</title>
         <link rel="icon" type="image/png" href="{{ url_for('static', filename='logo.png') }}">
-        <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+        <link rel="stylesheet" href="{{ url_for('static', filename='css/base.css') }}">
+        <link rel="stylesheet" href="{{ url_for('static', filename='css/layout.css') }}">
+        <link rel="stylesheet" href="{{ url_for('static', filename='css/components.css') }}">
+        {% block page_styles %}{% endblock %}
     </head>
     <body>
         <a class="skip-link" href="#main">Skip to content</a>
