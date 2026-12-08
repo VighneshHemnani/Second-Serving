@@ -226,3 +226,6 @@ __marimo__/
 .env.*
 !.env.example
 test-account-credentials*.txt
+.DS_Store
+nonprofit.md
+tests/

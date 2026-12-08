@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>{{ title | default('Login') }} | Second Serving</title>
+    <title>{% if title %}{{ title }} | {% endif %}Second Serving</title>
 </head>
 <body>
     <header>
@@ -12,6 +12,13 @@
         {% if g.user %}
         <nav>
             <a href="{{ url_for('index') }}">My dashboard</a>
+            {% if g.user.account_type == 'DELEGATE' %}
+            <a href="{{ url_for('delegate.listings') }}">Listings</a>
+            <a href="{{ url_for('delegate.my_requests') }}">My requests</a>
+            {% elif g.user.account_type == 'NONPROFIT_ADMIN' %}
+            <a href="{{ url_for('nonprofit_admin.requests_queue') }}">Requests</a>
+            <a href="{{ url_for('nonprofit_admin.reservations') }}">Reservations</a>
+            {% endif %}
             <form method="post" action="{{ url_for('logout') }}">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <button type="submit">Log out</button>
@@ -20,8 +27,8 @@
         {% endif %}
     </header>
     <main>
-        {% for message in get_flashed_messages() %}
-        <p role="alert">{{ message }}</p>
+        {% for category, message in get_flashed_messages(with_categories=true) %}
+        <p role="{{ 'alert' if category == 'error' else 'status' }}">{{ message }}</p>
         {% endfor %}
         {% block content %}{% endblock %}
     </main>

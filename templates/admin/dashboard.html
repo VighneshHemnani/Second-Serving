@@ -1,0 +1,29 @@
+{% extends 'base.html' %}
+{% block content %}
+<h2>{{ title }}</h2>
+<p>Welcome, {{ g.user.name }} ({{ g.user.organization }}). Times are New York time.</p>
+
+<ul>
+    <li><a href="{{ url_for('nonprofit_admin.requests_queue', state='PENDING') }}">Pending requests</a>: {{ summary.pending }}</li>
+    <li><a href="{{ url_for('nonprofit_admin.requests_queue', state='RESERVED') }}">Upcoming pickups</a>: {{ summary.upcoming }}</li>
+    <li>Overdue pickups: {{ summary.overdue }}</li>
+</ul>
+
+<h3>Next pickups</h3>
+{% if upcoming %}
+<table border="1" cellpadding="4">
+    <tr><th>Listing</th><th>Delegate</th><th>Quantity</th><th>Planned pickup</th><th>Pickup window</th></tr>
+    {% for r in upcoming %}
+    <tr>
+        <td><a href="{{ url_for('nonprofit_admin.request_review', request_id=r.request_id) }}">{{ r.title }}</a></td>
+        <td>{{ r.delegate_name }}</td>
+        <td>{{ r.requested_qty | qty }} {{ r.unit }}</td>
+        <td>{{ (r.planned_pickup_at | dt) or 'Not given' }}</td>
+        <td>{{ r.pick_window_start | dt }} to {{ r.pick_window_end | dt }}</td>
+    </tr>
+    {% endfor %}
+</table>
+{% else %}
+<p>No upcoming pickups.</p>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,23 @@
+{% extends 'base.html' %}
+{% block content %}
+<h2>{{ title }}</h2>
+{% if listings %}
+<table border="1" cellpadding="4">
+    <tr>
+        <th>Listing</th><th>Donor</th><th>Category</th><th>Available</th>
+        <th>Pickup window</th>
+    </tr>
+    {% for l in listings %}
+    <tr>
+        <td><a href="{{ url_for('delegate.listing_detail', listing_id=l.listing_id) }}">{{ l.title }}</a></td>
+        <td>{{ l.business_name }}</td>
+        <td>{{ l.food_category }}</td>
+        <td>{{ l.available_qty | qty }} of {{ l.offered_qty | qty }} {{ l.unit }}</td>
+        <td>{{ l.pick_window_start | dt }} to {{ l.pick_window_end | dt }}</td>
+    </tr>
+    {% endfor %}
+</table>
+{% else %}
+<p>There are no open listings right now.</p>
+{% endif %}
+{% endblock %}

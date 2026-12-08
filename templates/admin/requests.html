@@ -1,0 +1,27 @@
+{% extends 'base.html' %}
+{% block content %}
+<h2>{{ title }}</h2>
+<p>
+    Show:
+    {% if state %}<a href="{{ url_for('nonprofit_admin.requests_queue') }}">All</a>{% else %}<strong>All</strong>{% endif %}
+    {% for s in states %}
+    | {% if s == state %}<strong>{{ s | title }}</strong>{% else %}<a href="{{ url_for('nonprofit_admin.requests_queue', state=s) }}">{{ s | title }}</a>{% endif %}
+    {% endfor %}
+</p>
+{% if requests %}
+<table border="1" cellpadding="4">
+    <tr><th>Listing</th><th>Delegate</th><th>Quantity</th><th>Submitted</th><th>Status</th></tr>
+    {% for r in requests %}
+    <tr>
+        <td><a href="{{ url_for('nonprofit_admin.request_review', request_id=r.request_id) }}">{{ r.title }}</a></td>
+        <td>{{ r.delegate_name }}</td>
+        <td>{{ r.requested_qty | qty }} {{ r.unit }}</td>
+        <td>{{ r.submitted_at | dt }}</td>
+        <td>{{ r.state | title }}{% if r.is_overdue %} <strong>[Overdue]</strong>{% endif %}</td>
+    </tr>
+    {% endfor %}
+</table>
+{% else %}
+<p>No requests{% if state %} with status {{ state | title }}{% endif %}.</p>
+{% endif %}
+{% endblock %}

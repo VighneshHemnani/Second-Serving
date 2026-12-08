@@ -1,0 +1,51 @@
+{% extends 'base.html' %}
+{% block content %}
+<h2>{{ title }}</h2>
+<p>Times are New York time.</p>
+<p>
+    Show:
+    {% if state %}<a href="{{ url_for('nonprofit_admin.reservations') }}">All</a>{% else %}<strong>All</strong>{% endif %}
+    {% for s in states %}
+    | {% if s == state %}<strong>{{ s | title }}</strong>{% else %}<a href="{{ url_for('nonprofit_admin.reservations', state=s) }}">{{ s | title }}</a>{% endif %}
+    {% endfor %}
+</p>
+{% if reservations %}
+<table border="1" cellpadding="4">
+    <tr>
+        <th>Listing</th><th>Delegate</th><th>Quantity</th><th>Planned pickup</th>
+        <th>Pickup window</th><th>Status</th><th>Action</th>
+    </tr>
+    {% for r in reservations %}
+    <tr>
+        <td><a href="{{ url_for('nonprofit_admin.request_review', request_id=r.request_id) }}">{{ r.title }}</a></td>
+        <td>{{ r.delegate_name }}</td>
+        <td>{{ r.requested_qty | qty }} {{ r.unit }}</td>
+        <td>{{ (r.planned_pickup_at | dt) or 'Not given' }}</td>
+        <td>{{ r.pick_window_start | dt }} to {{ r.pick_window_end | dt }}</td>
+        <td>
+            {{ r.state | title }}{% if r.is_overdue %} <strong>[Overdue]</strong>{% endif %}
+            {% if r.state == 'COLLECTED' %}<br>Picked up {{ r.picked_up_at | dt }}{% endif %}
+            {% if r.state == 'CANCELLED' %}
+            <br>Cancelled {{ r.cancelled_at | dt }}{% if r.cancelled_by_name %} by {{ r.cancelled_by_name }}{% endif %}
+            <br>Reason: {{ r.cancellation_reason }}
+            {% endif %}
+        </td>
+        <td>
+            {% if r.state == 'RESERVED' %}
+            <form method="post" action="{{ url_for('nonprofit_admin.cancel_reservation', res_id=r.res_id) }}"
+                  onsubmit="this.querySelector('button[type=submit]').disabled = true">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <label for="reason-{{ r.res_id }}">Reason (required)</label><br>
+                <input id="reason-{{ r.res_id }}" name="cancellation_reason" type="text"
+                       maxlength="500" required>
+                <button type="submit">Cancel reservation</button>
+            </form>
+            {% endif %}
+        </td>
+    </tr>
+    {% endfor %}
+</table>
+{% else %}
+<p>No reservations{% if state %} with status {{ state | title }}{% endif %}.</p>
+{% endif %}
+{% endblock %}

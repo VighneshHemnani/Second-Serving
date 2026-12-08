@@ -30,6 +30,7 @@ to your pooled Neon PostgreSQL URL. Keep its SSL parameters; remove any
 `charset=utf8` parameter, which Psycopg does not accept. Keep
 `SESSION_COOKIE_SECURE=false` for local HTTP.
 
+Schema changes are in [migrations/README.md](migrations/README.md).
 The existing `second_serving` schema and sample accounts must already exist.
 Manually apply the previously prepared `Setup-Test-Accounts.sql` to replace the
 sample password placeholders with real hashes. The login passwords are in the
@@ -55,14 +56,6 @@ only the account ID. Account role, affiliation, and active status are read from
 PostgreSQL on subsequent requests. Inactive accounts or organizations cannot log
 in; users cannot open another role's dashboard. Login/logout forms use CSRF tokens.
 The app does not create tables, load seed data, or change passwords automatically.
-
-## Tests
-
-```sh
-python -m unittest discover -s tests -v
-```
-
-Tests simulate account lookups; they never connect to or modify Neon.
 
 ## Render settings
 
