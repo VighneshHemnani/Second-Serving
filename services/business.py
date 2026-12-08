@@ -78,21 +78,33 @@ def list_listings(db, account_id):
     ).fetchall()
 
 
+def _lock_active_business(db, account_id):
+    business = db.execute("""
+        select b.is_active from second_serving.business as b
+        join second_serving.account as a on a.business_id = b.business_id
+        where a.account_id = %s for share of b
+    """, (account_id,)).fetchone()
+    if business is None or not business["is_active"]:
+        raise NotFound
+
+
 def create_listing(db, account_id, values):
     form, data, errors = parse_listing_form(values)
     if not errors:
-        db.execute(
-            """
-            insert into second_serving.food_listing
-                (title, description, food_category, unit, offered_qty,
-                 pick_window_start, pick_window_end, business_id)
-            select %s, %s, %s, %s, %s, %s, %s, a.business_id
-            from second_serving.account as a
-            where a.account_id = %s
-            """,
-            (form["title"], form["description"], form["food_category"],
-             form["unit"], data["qty"], data["start"], data["end"], account_id),
-        )
+        with db.transaction():
+            _lock_active_business(db, account_id)
+            db.execute(
+                """
+                insert into second_serving.food_listing
+                    (title, description, food_category, unit, offered_qty,
+                     pick_window_start, pick_window_end, business_id)
+                select %s, %s, %s, %s, %s, %s, %s, a.business_id
+                from second_serving.account as a
+                where a.account_id = %s
+                """,
+                (form["title"], form["description"], form["food_category"],
+                 form["unit"], data["qty"], data["start"], data["end"], account_id),
+            )
     return form, errors
 
 
@@ -116,6 +128,7 @@ def get_listing(db, account_id, listing_id, *, for_update=False):
 def update_listing(db, account_id, listing_id, values):
     # Keep the listing lock through the commitment checks and update.
     with db.transaction():
+        _lock_active_business(db, account_id)
         listing = get_listing(db, account_id, listing_id, for_update=True)
         form, data, errors = parse_listing_form(values)
         state = values.get("listing_state", "")

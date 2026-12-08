@@ -1,0 +1,16 @@
+{% extends 'base.html' %}
+{% from 'platform/_pagination.html' import pagination %}
+{% block content %}
+<h2>{{ title }}</h2>
+<p><a href="{{ url_for('platform_admin.new_organization', kind=kind) }}">Add {{ config.label|lower }}</a></p>
+<form method="get">
+    <label>Name or email <input name="q" maxlength="200" value="{{ filters.q }}"></label>
+    <label>Status <select name="active"><option value="">All</option>{% for value in ['active','inactive'] %}<option value="{{ value }}" {% if filters.active==value %}selected{% endif %}>{{ value|capitalize }}</option>{% endfor %}</select></label>
+    <button>Search</button> <a href="{{ url_for('platform_admin.organizations', kind=kind) }}">Clear filters</a>
+</form>
+<table><thead><tr><th>ID</th><th>Name</th>{% if kind=='businesses' %}<th>Type</th>{% endif %}<th>Email</th><th>Phone</th><th>Location</th><th>Status</th><th></th></tr></thead><tbody>
+{% for row in result.rows %}<tr><td>{{ row.id }}</td><td>{{ row.label }}</td>{% if kind=='businesses' %}<td>{{ row.business_type }}</td>{% endif %}<td>{{ row.email }}</td><td>{{ row.phone }}</td><td>{{ row.city }}, {{ row.state }}</td><td>{{ 'Active' if row.is_active else 'Inactive' }}</td><td><a href="{{ url_for('platform_admin.edit_organization', kind=kind, organization_id=row.id) }}">Edit</a></td></tr>
+{% else %}<tr><td colspan="8">No matching organizations.</td></tr>{% endfor %}
+</tbody></table>
+{{ pagination(result, 'platform_admin.organizations', pagination_query) }}
+{% endblock %}

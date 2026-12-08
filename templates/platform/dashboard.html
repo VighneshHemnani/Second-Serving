@@ -1,0 +1,14 @@
+{% extends 'base.html' %}
+{% block content %}
+<h2>{{ title }}</h2>
+<ul>
+    <li><a href="{{ url_for('platform_admin.organizations', kind='businesses') }}">Businesses</a>: {{ summary.businesses }} total, {{ summary.active_businesses }} active</li>
+    <li><a href="{{ url_for('platform_admin.organizations', kind='nonprofits') }}">Nonprofits</a>: {{ summary.nonprofits }} total, {{ summary.active_nonprofits }} active</li>
+    <li><a href="{{ url_for('platform_admin.accounts') }}">Accounts</a>: {{ summary.accounts }} total, {{ summary.active_accounts }} enabled (organization must also be active)</li>
+    <li>Pending requests: {{ summary.pending }}</li>
+    <li>Awaiting pickup: {{ summary.upcoming }} within their pickup window; {{ summary.overdue }} overdue</li>
+    <li>Completed pickups: {{ summary.collected }}</li>
+</ul>
+<p><a href="{{ url_for('platform_admin.activity_summary') }}">Activity Summary</a></p>
+<p>Overdue reservations may still be awaiting pickup or cancellation.</p>
+{% endblock %}

@@ -1,0 +1,16 @@
+{% extends 'base.html' %}
+{% from 'platform/_pagination.html' import pagination %}
+{% block content %}
+<h2>Accounts</h2><p><a href="{{ url_for('platform_admin.new_account') }}">Add account</a></p>
+<form method="get">
+<label>Name, email or organization <input name="q" maxlength="200" value="{{ filters.q }}"></label>
+<label>Account status <select name="active"><option value="">All</option>{% for value in ['active','inactive'] %}<option value="{{ value }}" {% if filters.active==value %}selected{% endif %}>{{ value|capitalize }}</option>{% endfor %}</select></label>
+<label>Role <select name="role"><option value="">All</option>{% for role in roles %}<option {% if filters.role==role %}selected{% endif %}>{{ role }}</option>{% endfor %}</select></label>
+<button>Search</button> <a href="{{ url_for('platform_admin.accounts') }}">Clear filters</a>
+</form>
+<table><thead><tr><th>ID</th><th>Name</th><th>Email</th><th>Role</th><th>Organization</th><th>Account status</th><th>Login access</th><th></th></tr></thead><tbody>
+{% for row in result.rows %}<tr><td>{{ row.account_id }}</td><td>{{ row.name }}</td><td>{{ row.email }}</td><td>{{ row.account_type }}</td><td>{{ row.organization or 'None' }}</td><td>{{ 'Active' if row.is_active else 'Inactive' }}</td><td>{{ 'Enabled' if row.is_active and row.organization_active else 'Blocked' }}</td><td><a href="{{ url_for('platform_admin.edit_account', account_id=row.account_id) }}">Edit</a></td></tr>
+{% else %}<tr><td colspan="8">No matching accounts.</td></tr>{% endfor %}
+</tbody></table>
+{{ pagination(result, 'platform_admin.accounts', pagination_query) }}
+{% endblock %}

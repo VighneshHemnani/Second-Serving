@@ -29,6 +29,10 @@ class ListingClosed(Exception):
     pass
 
 
+class InactiveOrganization(ListingClosed):
+    pass
+
+
 class DuplicatePending(Exception):
     pass
 
@@ -113,7 +117,7 @@ _OPEN_LISTING_SELECT = """
       from second_serving.food_listing as l
       join second_serving.business as b on b.business_id = l.business_id
       left join second_serving.listing_availability as a on a.listing_id = l.listing_id
-     where l.listing_state = 'OPEN' and l.pick_window_end > now()
+     where b.is_active and l.listing_state = 'OPEN' and l.pick_window_end > now()
 """
 
 
@@ -151,8 +155,22 @@ _INSERT_REQUEST = """
 """
 
 
+def _lock_organizations(db, listing_id, nonprofit_id):
+    """SHARE blocks deactivation until the request or reservation is committed."""
+    business = db.execute("""
+        select b.is_active from second_serving.business as b
+        join second_serving.food_listing as l on l.business_id = b.business_id
+        where l.listing_id = %s for share of b
+    """, (listing_id,)).fetchone()
+    nonprofit = db.execute("select is_active from second_serving.nonprofit where nonprofit_id = %s for share", (nonprofit_id,)).fetchone()
+    if business is None or nonprofit is None:
+        raise NotFound
+    if not business["is_active"] or not nonprofit["is_active"]:
+        raise InactiveOrganization
+
+
 def create_request(db, user, listing_id, qty_text, pickup_text, notes_text):
-    """Insert a request in one atomic statement and return its id.
+    """Check organization access and insert the request in one transaction.
 
     The nonprofit and account come from `user` (g.user), never from the form.
     """
@@ -164,7 +182,11 @@ def create_request(db, user, listing_id, qty_text, pickup_text, notes_text):
         "account_id": user["account_id"], "nonprofit_id": user["nonprofit_id"],
     }
     try:
-        row = db.execute(_INSERT_REQUEST, params).fetchone()
+        with db.transaction():
+            _lock_organizations(db, listing_id, user["nonprofit_id"])
+            # Keep the listing's unit and pickup window stable through the insert.
+            db.execute("select listing_id from second_serving.food_listing where listing_id = %s for share", (listing_id,)).fetchone()
+            row = db.execute(_INSERT_REQUEST, params).fetchone()
     except errors.UniqueViolation:
         raise DuplicatePending from None
     except (errors.RaiseException, errors.CheckViolation):
@@ -367,8 +389,8 @@ def _database_refused(error):
 def approve_request(db, user, request_id, notes_text=""):
     """Approve a request and create its reservation in one transaction.
 
-    Locks the request first, then the listing (always this order), so two admins
-    approving requests for the same listing cannot oversell it.
+    Locks the request, both organizations, then the listing. The listing lock
+    prevents overselling; organization locks serialize approval and deactivation.
     """
     notes = clean_notes(notes_text)
     try:
@@ -379,6 +401,7 @@ def approve_request(db, user, request_id, notes_text=""):
             if req["decision"] is not None:
                 raise AlreadyReviewed
 
+            _lock_organizations(db, req["listing_id"], user["nonprofit_id"])
             listing = db.execute(_LOCK_LISTING, (req["listing_id"],)).fetchone()
             if listing is None:
                 raise NotFound

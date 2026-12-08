@@ -21,6 +21,7 @@ dashboard_bp = Blueprint("nonprofit_admin_dashboard", __name__)
 UPCOMING_PICKUPS = 5
 
 REVIEW_FAILURES = {
+    request_service.InactiveOrganization: "The business or nonprofit is inactive. Reactivate it before approving this request.",
     request_service.AlreadyReviewed: "This request has already been reviewed.",
     request_service.ListingClosed: "The listing is closed or its pickup window has ended, so it cannot be approved.",
     request_service.InsufficientQuantity: "There is not enough quantity left on the listing to approve this request.",
