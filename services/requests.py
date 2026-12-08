@@ -1,4 +1,4 @@
-"""SQL for the nonprofit side. Handlers stay thin and call these functions.
+"""Request and reservation operations for nonprofit staff.
 
 Every function takes the request's database connection (`db`) first.
 Services raise the simple exceptions below; handlers turn them into messages.
@@ -10,6 +10,7 @@ from decimal import Decimal, InvalidOperation
 
 from psycopg import errors
 
+from queries import requests as queries
 from timeutil import attach_local
 
 log = logging.getLogger(__name__)
@@ -109,26 +110,13 @@ def cancelled_by_label(account_type):
 
 # --------------------------------------------------------------------- listings
 
-_OPEN_LISTING_SELECT = """
-    select l.listing_id, l.title, l.description, l.food_category, l.unit,
-           l.offered_qty, l.pick_window_start, l.pick_window_end,
-           b.business_name,
-           coalesce(a.available_qty, l.offered_qty) as available_qty
-      from second_serving.food_listing as l
-      join second_serving.business as b on b.business_id = l.business_id
-      left join second_serving.listing_availability as a on a.listing_id = l.listing_id
-     where b.is_active and l.listing_state = 'OPEN' and l.pick_window_end > now()
-"""
 
-
-def list_open_listings(db):
-    query = _OPEN_LISTING_SELECT + " order by l.pick_window_start, l.listing_id"
-    return db.execute(query).fetchall()
+def list_open_listings(db, *, future_only=False):
+    return db.execute(queries.LIST_OPEN_LISTINGS, {"future_only": future_only}).fetchall()
 
 
 def get_open_listing(db, listing_id):
-    query = _OPEN_LISTING_SELECT + " and l.listing_id = %s"
-    listing = db.execute(query, (listing_id,)).fetchone()
+    listing = db.execute(queries.GET_OPEN_LISTING, {"listing_id": listing_id}).fetchone()
     if listing is None:
         raise NotFound
     return listing
@@ -136,33 +124,11 @@ def get_open_listing(db, listing_id):
 
 # --------------------------------------------------------------- create request
 
-_INSERT_REQUEST = """
-    insert into second_serving.request
-        (requested_qty, submitted_at, planned_pickup_at, request_notes,
-         submitted_by_account_id, nonprofit_id, listing_id)
-    select %(qty)s::numeric, now(), %(pickup)s::timestamptz, %(notes)s::text,
-           %(account_id)s, %(nonprofit_id)s, l.listing_id
-      from second_serving.food_listing as l
-     where l.listing_id = %(listing_id)s
-       and l.listing_state = 'OPEN'
-       and l.pick_window_end > now()
-       and %(qty)s::numeric > 0
-       and %(qty)s::numeric <= l.offered_qty
-       and (%(pickup)s::timestamptz is null
-            or (%(pickup)s::timestamptz >= l.pick_window_start
-                and %(pickup)s::timestamptz <= l.pick_window_end))
-    returning request_id
-"""
-
 
 def _lock_organizations(db, listing_id, nonprofit_id):
     """SHARE blocks deactivation until the request or reservation is committed."""
-    business = db.execute("""
-        select b.is_active from second_serving.business as b
-        join second_serving.food_listing as l on l.business_id = b.business_id
-        where l.listing_id = %s for share of b
-    """, (listing_id,)).fetchone()
-    nonprofit = db.execute("select is_active from second_serving.nonprofit where nonprofit_id = %s for share", (nonprofit_id,)).fetchone()
+    business = db.execute(queries.LOCK_LISTING_BUSINESS, {"listing_id": listing_id}).fetchone()
+    nonprofit = db.execute(queries.LOCK_NONPROFIT, {"nonprofit_id": nonprofit_id}).fetchone()
     if business is None or nonprofit is None:
         raise NotFound
     if not business["is_active"] or not nonprofit["is_active"]:
@@ -185,8 +151,8 @@ def create_request(db, user, listing_id, qty_text, pickup_text, notes_text):
         with db.transaction():
             _lock_organizations(db, listing_id, user["nonprofit_id"])
             # Keep the listing's unit and pickup window stable through the insert.
-            db.execute("select listing_id from second_serving.food_listing where listing_id = %s for share", (listing_id,)).fetchone()
-            row = db.execute(_INSERT_REQUEST, params).fetchone()
+            db.execute(queries.LOCK_LISTING_FOR_REQUEST, {"listing_id": listing_id}).fetchone()
+            row = db.execute(queries.CREATE_REQUEST, params).fetchone()
     except errors.UniqueViolation:
         raise DuplicatePending from None
     except (errors.RaiseException, errors.CheckViolation):
@@ -196,9 +162,8 @@ def create_request(db, user, listing_id, qty_text, pickup_text, notes_text):
 
     # Nothing was inserted. Look again only to choose a helpful message.
     listing = db.execute(
-        """select listing_state, offered_qty, pick_window_end > now() as window_open
-             from second_serving.food_listing where listing_id = %s""",
-        (listing_id,),
+        queries.GET_LISTING_REQUEST_LIMITS,
+        {"listing_id": listing_id},
     ).fetchone()
     if listing is None:
         raise NotFound
@@ -213,12 +178,8 @@ def create_request(db, user, listing_id, qty_text, pickup_text, notes_text):
 
 def count_my_requests_by_state(db, account_id):
     rows = db.execute(
-        """select s.state::text as state, count(*) as n
-             from second_serving.request as r
-             join second_serving.request_status as s on s.request_id = r.request_id
-            where r.submitted_by_account_id = %s
-            group by s.state""",
-        (account_id,),
+        queries.COUNT_MY_REQUESTS_BY_STATE,
+        {"account_id": account_id},
     ).fetchall()
     counts = {state: 0 for state in STATES}
     counts.update({row["state"]: row["n"] for row in rows})
@@ -227,17 +188,7 @@ def count_my_requests_by_state(db, account_id):
 
 def list_my_requests(db, account_id, state=None, limit=None):
     return db.execute(
-        """select r.request_id, r.requested_qty, r.submitted_at,
-                  l.title, l.unit, l.pick_window_end,
-                  s.state::text as state,
-                  (s.state::text = 'RESERVED' and l.pick_window_end < now()) as is_overdue
-             from second_serving.request as r
-             join second_serving.request_status as s on s.request_id = r.request_id
-             join second_serving.food_listing as l on l.listing_id = r.listing_id
-            where r.submitted_by_account_id = %(account_id)s
-              and (%(state)s::text is null or s.state::text = %(state)s::text)
-            order by r.submitted_at desc, r.request_id desc
-            limit %(limit)s""",
+        queries.LIST_MY_REQUESTS,
         {"account_id": account_id, "state": state, "limit": limit},
     ).fetchall()
 
@@ -245,23 +196,8 @@ def list_my_requests(db, account_id, state=None, limit=None):
 def get_my_request(db, account_id, request_id):
     """Return one of the delegate's own requests. Anyone else's raises NotFound."""
     row = db.execute(
-        """select r.request_id, r.requested_qty, r.submitted_at, r.planned_pickup_at,
-                  r.request_notes, r.decision, r.reviewed_at, r.review_notes,
-                  l.title, l.unit, l.pick_window_start, l.pick_window_end,
-                  b.business_name,
-                  s.state::text as state,
-                  (s.state::text = 'RESERVED' and l.pick_window_end < now()) as is_overdue,
-                  v.res_id, v.reserved_at, v.picked_up_at,
-                  v.cancelled_at, v.cancellation_reason,
-                  ca.account_type as cancelled_by_type
-             from second_serving.request as r
-             join second_serving.request_status as s on s.request_id = r.request_id
-             join second_serving.food_listing as l on l.listing_id = r.listing_id
-             join second_serving.business as b on b.business_id = l.business_id
-             left join second_serving.reservation as v on v.request_id = r.request_id
-             left join second_serving.account as ca on ca.account_id = v.cancelled_by_account_id
-            where r.request_id = %s and r.submitted_by_account_id = %s""",
-        (request_id, account_id),
+        queries.GET_MY_REQUEST,
+        {"request_id": request_id, "account_id": account_id},
     ).fetchone()
     if row is None:
         raise NotFound
@@ -275,49 +211,21 @@ def get_my_request(db, account_id, request_id):
 def get_org_dashboard(db, nonprofit_id):
     """Counts for the admin dashboard. Overdue is derived: reserved, window ended."""
     return db.execute(
-        """select count(*) filter (where s.state::text = 'PENDING') as pending,
-                  count(*) filter (where s.state::text = 'RESERVED'
-                                   and l.pick_window_end >= now()) as upcoming,
-                  count(*) filter (where s.state::text = 'RESERVED'
-                                   and l.pick_window_end < now()) as overdue
-             from second_serving.request as r
-             join second_serving.request_status as s on s.request_id = r.request_id
-             join second_serving.food_listing as l on l.listing_id = r.listing_id
-            where r.nonprofit_id = %s""",
-        (nonprofit_id,),
+        queries.GET_ORG_DASHBOARD,
+        {"nonprofit_id": nonprofit_id},
     ).fetchone()
 
 
 def list_upcoming_pickups(db, nonprofit_id, limit=None):
     return db.execute(
-        """select r.request_id, r.requested_qty, r.planned_pickup_at,
-                  l.title, l.unit, l.pick_window_start, l.pick_window_end,
-                  d.name as delegate_name
-             from second_serving.request as r
-             join second_serving.request_status as s on s.request_id = r.request_id
-             join second_serving.food_listing as l on l.listing_id = r.listing_id
-             join second_serving.account as d on d.account_id = r.submitted_by_account_id
-            where r.nonprofit_id = %s
-              and s.state::text = 'RESERVED' and l.pick_window_end >= now()
-            order by l.pick_window_start, r.request_id
-            limit %s""",
-        (nonprofit_id, limit),
+        queries.LIST_UPCOMING_PICKUPS,
+        {"nonprofit_id": nonprofit_id, "limit": limit},
     ).fetchall()
 
 
 def list_org_requests(db, nonprofit_id, state=None):
     return db.execute(
-        """select r.request_id, r.requested_qty, r.submitted_at,
-                  l.title, l.unit, d.name as delegate_name,
-                  s.state::text as state,
-                  (s.state::text = 'RESERVED' and l.pick_window_end < now()) as is_overdue
-             from second_serving.request as r
-             join second_serving.request_status as s on s.request_id = r.request_id
-             join second_serving.food_listing as l on l.listing_id = r.listing_id
-             join second_serving.account as d on d.account_id = r.submitted_by_account_id
-            where r.nonprofit_id = %(nonprofit_id)s
-              and (%(state)s::text is null or s.state::text = %(state)s::text)
-            order by r.submitted_at desc, r.request_id desc""",
+        queries.LIST_ORG_REQUESTS,
         {"nonprofit_id": nonprofit_id, "state": state},
     ).fetchall()
 
@@ -325,29 +233,8 @@ def list_org_requests(db, nonprofit_id, state=None):
 def get_org_request(db, nonprofit_id, request_id):
     """Review-page data. Another nonprofit's request raises NotFound."""
     row = db.execute(
-        """select r.request_id, r.requested_qty, r.submitted_at, r.planned_pickup_at,
-                  r.request_notes, r.decision, r.reviewed_at, r.review_notes,
-                  l.listing_id, l.title, l.description, l.food_category, l.unit,
-                  l.offered_qty, l.listing_state, l.pick_window_start, l.pick_window_end,
-                  (l.pick_window_end > now()) as window_open,
-                  b.business_name,
-                  coalesce(a.available_qty, l.offered_qty) as available_qty,
-                  d.name as delegate_name, d.email as delegate_email,
-                  rv.name as reviewer_name,
-                  s.state::text as state,
-                  (s.state::text = 'RESERVED' and l.pick_window_end < now()) as is_overdue,
-                  v.res_id, v.reserved_at, v.picked_up_at,
-                  v.cancelled_at, v.cancellation_reason
-             from second_serving.request as r
-             join second_serving.request_status as s on s.request_id = r.request_id
-             join second_serving.food_listing as l on l.listing_id = r.listing_id
-             join second_serving.business as b on b.business_id = l.business_id
-             join second_serving.account as d on d.account_id = r.submitted_by_account_id
-             left join second_serving.listing_availability as a on a.listing_id = l.listing_id
-             left join second_serving.account as rv on rv.account_id = r.reviewer_account_id
-             left join second_serving.reservation as v on v.request_id = r.request_id
-            where r.request_id = %s and r.nonprofit_id = %s""",
-        (request_id, nonprofit_id),
+        queries.GET_ORG_REQUEST,
+        {"request_id": request_id, "nonprofit_id": nonprofit_id},
     ).fetchone()
     if row is None:
         raise NotFound
@@ -355,28 +242,6 @@ def get_org_request(db, nonprofit_id, request_id):
 
 
 # ------------------------------------------------------- admin: approve / reject
-
-_LOCK_REQUEST = """
-    select request_id, listing_id, requested_qty, decision, planned_pickup_at
-      from second_serving.request
-     where request_id = %s and nonprofit_id = %s
-       for update
-"""
-
-_LOCK_LISTING = """
-    select listing_state, offered_qty, pick_window_start, pick_window_end,
-           pick_window_end > now() as window_open
-      from second_serving.food_listing
-     where listing_id = %s
-       for update
-"""
-
-_RESERVED_QTY = """
-    select coalesce(sum(r.requested_qty), 0) as reserved
-      from second_serving.reservation as v
-      join second_serving.request as r on r.request_id = v.request_id
-     where v.listing_id = %s and v.cancelled_at is null
-"""
 
 
 def _database_refused(error):
@@ -395,14 +260,14 @@ def approve_request(db, user, request_id, notes_text=""):
     notes = clean_notes(notes_text)
     try:
         with db.transaction():
-            req = db.execute(_LOCK_REQUEST, (request_id, user["nonprofit_id"])).fetchone()
+            req = db.execute(queries.LOCK_REQUEST, {"request_id": request_id, "nonprofit_id": user["nonprofit_id"]}).fetchone()
             if req is None:
                 raise NotFound
             if req["decision"] is not None:
                 raise AlreadyReviewed
 
             _lock_organizations(db, req["listing_id"], user["nonprofit_id"])
-            listing = db.execute(_LOCK_LISTING, (req["listing_id"],)).fetchone()
+            listing = db.execute(queries.LOCK_LISTING, {"listing_id": req["listing_id"]}).fetchone()
             if listing is None:
                 raise NotFound
             if listing["listing_state"] != "OPEN" or not listing["window_open"]:
@@ -417,21 +282,17 @@ def approve_request(db, user, request_id, notes_text=""):
                     "This request has not been approved."
                 )
 
-            reserved = db.execute(_RESERVED_QTY, (req["listing_id"],)).fetchone()["reserved"]
+            reserved = db.execute(queries.RESERVED_QUANTITY, {"listing_id": req["listing_id"]}).fetchone()["reserved"]
             if req["requested_qty"] > listing["offered_qty"] - reserved:
                 raise InsufficientQuantity
 
             db.execute(
-                """update second_serving.request
-                      set decision = 'APPROVED', reviewer_account_id = %s,
-                          reviewed_at = now(), review_notes = %s
-                    where request_id = %s""",
-                (user["account_id"], notes, request_id),
+                queries.APPROVE_REQUEST,
+                {"reviewer_account_id": user["account_id"], "notes": notes, "request_id": request_id},
             )
             db.execute(
-                """insert into second_serving.reservation (reserved_at, request_id, listing_id)
-                   values (now(), %s, %s)""",
-                (request_id, req["listing_id"]),
+                queries.CREATE_RESERVATION,
+                {"request_id": request_id, "listing_id": req["listing_id"]},
             )
     except (errors.RaiseException, errors.CheckViolation, errors.UniqueViolation) as error:
         raise _database_refused(error) from None
@@ -444,17 +305,14 @@ def reject_request(db, user, request_id, notes_text=""):
         raise InvalidRequest("Enter a reason for rejecting this request.")
     try:
         with db.transaction():
-            req = db.execute(_LOCK_REQUEST, (request_id, user["nonprofit_id"])).fetchone()
+            req = db.execute(queries.LOCK_REQUEST, {"request_id": request_id, "nonprofit_id": user["nonprofit_id"]}).fetchone()
             if req is None:
                 raise NotFound
             if req["decision"] is not None:
                 raise AlreadyReviewed
             db.execute(
-                """update second_serving.request
-                      set decision = 'REJECTED', reviewer_account_id = %s,
-                          reviewed_at = now(), review_notes = %s
-                    where request_id = %s""",
-                (user["account_id"], notes, request_id),
+                queries.REJECT_REQUEST,
+                {"reviewer_account_id": user["account_id"], "notes": notes, "request_id": request_id},
             )
     except (errors.RaiseException, errors.CheckViolation, errors.UniqueViolation) as error:
         raise _database_refused(error) from None
@@ -464,22 +322,7 @@ def reject_request(db, user, request_id, notes_text=""):
 
 def list_org_reservations(db, nonprofit_id, state=None):
     return db.execute(
-        """select v.res_id, v.reserved_at, v.picked_up_at, v.cancelled_at, v.cancellation_reason,
-                  r.request_id, r.requested_qty, r.planned_pickup_at,
-                  l.title, l.unit, l.pick_window_start, l.pick_window_end,
-                  d.name as delegate_name,
-                  ca.name as cancelled_by_name,
-                  s.state::text as state,
-                  (s.state::text = 'RESERVED' and l.pick_window_end < now()) as is_overdue
-             from second_serving.reservation as v
-             join second_serving.request as r on r.request_id = v.request_id
-             join second_serving.request_status as s on s.request_id = r.request_id
-             join second_serving.food_listing as l on l.listing_id = r.listing_id
-             join second_serving.account as d on d.account_id = r.submitted_by_account_id
-             left join second_serving.account as ca on ca.account_id = v.cancelled_by_account_id
-            where r.nonprofit_id = %(nonprofit_id)s
-              and (%(state)s::text is null or s.state::text = %(state)s::text)
-            order by v.reserved_at desc, v.res_id desc""",
+        queries.LIST_ORG_RESERVATIONS,
         {"nonprofit_id": nonprofit_id, "state": state},
     ).fetchall()
 
@@ -495,12 +338,8 @@ def cancel_reservation(db, user, res_id, reason_text):
         raise InvalidRequest("Enter a reason for cancelling this reservation.")
     try:
         result = db.execute(
-            """update second_serving.reservation as v
-                  set cancelled_at = now(), cancellation_reason = %s, cancelled_by_account_id = %s
-                 from second_serving.request as r
-                where v.res_id = %s and r.request_id = v.request_id and r.nonprofit_id = %s
-                  and v.cancelled_at is null and v.picked_up_at is null""",
-            (reason, user["account_id"], res_id, user["nonprofit_id"]),
+            queries.CANCEL_RESERVATION,
+            {"reason": reason, "account_id": user["account_id"], "res_id": res_id, "nonprofit_id": user["nonprofit_id"]},
         )
     except (errors.RaiseException, errors.CheckViolation) as error:
         raise _database_refused(error) from None
@@ -509,11 +348,8 @@ def cancel_reservation(db, user, res_id, reason_text):
 
     # Nothing changed. Find out why, only to choose the message.
     row = db.execute(
-        """select v.cancelled_at, v.picked_up_at
-             from second_serving.reservation as v
-             join second_serving.request as r on r.request_id = v.request_id
-            where v.res_id = %s and r.nonprofit_id = %s""",
-        (res_id, user["nonprofit_id"]),
+        queries.GET_RESERVATION_STATUS,
+        {"res_id": res_id, "nonprofit_id": user["nonprofit_id"]},
     ).fetchone()
     if row is None:
         raise NotFound
@@ -534,14 +370,8 @@ def sweep_missed_pickups(db):
     Returns the number of reservations cancelled.
     """
     result = db.execute(
-        """update second_serving.reservation as v
-              set cancelled_at = now(), cancellation_reason = 'Missed pickup',
-                  cancelled_by_account_id = null
-             from second_serving.food_listing as l
-            where l.listing_id = v.listing_id
-              and v.cancelled_at is null and v.picked_up_at is null
-              and l.pick_window_end + %s < now()""",
-        (GRACE_PERIOD,),
+        queries.SWEEP_MISSED_PICKUPS,
+        {"grace_period": GRACE_PERIOD},
     )
     return result.rowcount
 

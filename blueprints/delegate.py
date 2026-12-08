@@ -31,10 +31,14 @@ def dashboard():
 @bp.get("/listings")
 @role_required("DELEGATE")
 def listings():
+    future_only = request.args.get("future_only", "")
+    if future_only not in ("", "1"):
+        abort(400, description="Choose whether to show future pickup windows only.")
     return render_template(
         "delegate/listings.html",
         title="Available listings",
-        listings=request_service.list_open_listings(get_db()),
+        listings=request_service.list_open_listings(get_db(), future_only=future_only == "1"),
+        future_only=future_only == "1",
     )
 
 

@@ -62,16 +62,23 @@ The app does not create tables, load seed data, or change passwords automaticall
 ## Database code
 
 - `db.py`: one shared connection per HTTP request, closed at teardown.
-- `services/accounts.py`: login and session account lookups.
-- `services/business.py`: business listing and pickup SQL.
-- `services/requests.py`: nonprofit request and reservation SQL.
-- `services/platform_admin.py`: organization/account administration and activity summaries.
+- `queries/`: complete SQL statements for login, donor and nonprofit workflows.
+  Platform SQL is split into `platform_organizations.py`, `platform_accounts.py`,
+  and `platform_summary.py`.
+- `services/`: validation, transactions and execution of those queries.
 - `blueprints/`: routes, forms, access checks, and rendering.
 - `migrations/`: schema changes; `seeds/`: sample data.
 
-Routes use `get_db()` and pass the connection into service functions. Keep SQL
-inside its feature service, bind values as parameters, and wrap multi-statement
-changes and row locks in `with db.transaction():`.
+Routes use `get_db()` and pass the connection into service functions. Define SQL
+as named constants in the matching `queries/` module. Use uppercase SQL keywords,
+lowercase identifiers and named placeholders such as `%(listing_id)s`; pass values
+separately to `db.execute()`. Keep statements complete, including joins and locks,
+and select explicit queries for businesses/nonprofits rather than generating SQL.
+Services retain `with db.transaction():` around related changes and row locks.
+
+The Part 2 query use cases are available through delegate listings ("Future pickup
+windows only"), nonprofit reservations (Cancelled), admin Accounts ("Delegates
+with requests"), donor My Listings, and donor Reservations (quantity/state).
 
 ## Platform administration
 
@@ -83,7 +90,7 @@ commitments while preserving history. Reactivation restores access for enabled a
 Account roles/affiliations are fixed after creation, and the last active platform
 administrator cannot be deactivated. Password resets use new Werkzeug hashes.
 Activity Summary counts completed pickups by New York date
-and keep quantities in different units separate. No schema changes are required.
+and keeps quantities in different units separate. No schema changes are required.
 
 ## Render settings
 

@@ -3,12 +3,10 @@
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 
+from queries import business as queries
 from timeutil import attach_local
 
-MY_BUSINESS = (
-    "(select a.business_id from second_serving.account as a "
-    "where a.account_id = %s)"
-)
+
 LIMITS = {"title": 200, "description": 2000, "food_category": 100, "unit": 30}
 LABELS = {
     "title": "Title", "description": "Description",
@@ -60,30 +58,13 @@ def parse_listing_form(values):
 
 def list_listings(db, account_id):
     return db.execute(
-        f"""
-        select fl.listing_id, fl.title, fl.food_category, fl.unit,
-               fl.offered_qty, fl.pick_window_start, fl.pick_window_end,
-               fl.listing_state,
-               fl.offered_qty - coalesce(
-                   sum(req.requested_qty) filter (where res.cancelled_at is null), 0
-               ) as available_qty
-        from second_serving.food_listing as fl
-        left join second_serving.reservation as res on res.listing_id = fl.listing_id
-        left join second_serving.request as req on req.request_id = res.request_id
-        where fl.business_id = {MY_BUSINESS}
-        group by fl.listing_id
-        order by fl.pick_window_start desc
-        """,
-        (account_id,),
+        queries.LIST_LISTINGS,
+        {"account_id": account_id},
     ).fetchall()
 
 
 def _lock_active_business(db, account_id):
-    business = db.execute("""
-        select b.is_active from second_serving.business as b
-        join second_serving.account as a on a.business_id = b.business_id
-        where a.account_id = %s for share of b
-    """, (account_id,)).fetchone()
+    business = db.execute(queries.LOCK_ACTIVE_BUSINESS, {"account_id": account_id}).fetchone()
     if business is None or not business["is_active"]:
         raise NotFound
 
@@ -94,32 +75,17 @@ def create_listing(db, account_id, values):
         with db.transaction():
             _lock_active_business(db, account_id)
             db.execute(
-                """
-                insert into second_serving.food_listing
-                    (title, description, food_category, unit, offered_qty,
-                     pick_window_start, pick_window_end, business_id)
-                select %s, %s, %s, %s, %s, %s, %s, a.business_id
-                from second_serving.account as a
-                where a.account_id = %s
-                """,
-                (form["title"], form["description"], form["food_category"],
-                 form["unit"], data["qty"], data["start"], data["end"], account_id),
+                queries.CREATE_LISTING,
+                {**form, "offered_qty": data["qty"],
+                 "pick_window_start": data["start"], "pick_window_end": data["end"],
+                 "account_id": account_id},
             )
     return form, errors
 
 
 def get_listing(db, account_id, listing_id, *, for_update=False):
-    lock = " for update" if for_update else ""
-    listing = db.execute(
-        f"""
-        select fl.listing_id, fl.title, fl.description, fl.food_category,
-               fl.unit, fl.offered_qty, fl.pick_window_start,
-               fl.pick_window_end, fl.listing_state
-        from second_serving.food_listing as fl
-        where fl.listing_id = %s and fl.business_id = {MY_BUSINESS}{lock}
-        """,
-        (listing_id, account_id),
-    ).fetchone()
+    query = queries.LOCK_LISTING if for_update else queries.GET_LISTING
+    listing = db.execute(query, {"listing_id": listing_id, "account_id": account_id}).fetchone()
     if listing is None:
         raise NotFound
     return listing
@@ -137,18 +103,8 @@ def update_listing(db, account_id, listing_id, values):
 
         if not errors:
             commitments = db.execute(
-                """
-                select coalesce(sum(req.requested_qty), 0) as reserved_qty,
-                       count(*) filter (
-                           where req.planned_pickup_at is not null
-                             and (req.planned_pickup_at < %s
-                                  or req.planned_pickup_at > %s)
-                       ) as outside_window
-                from second_serving.reservation as res
-                join second_serving.request as req on req.request_id = res.request_id
-                where res.listing_id = %s and res.cancelled_at is null
-                """,
-                (data["start"], data["end"], listing_id),
+                queries.GET_LISTING_COMMITMENTS,
+                {"start": data["start"], "end": data["end"], "listing_id": listing_id},
             ).fetchone()
             if data["qty"] < commitments["reserved_qty"]:
                 reserved_qty = f"{commitments['reserved_qty'].normalize():f}"
@@ -163,16 +119,8 @@ def update_listing(db, account_id, listing_id, values):
                 )
             if form["unit"] != listing["unit"]:
                 open_items = db.execute(
-                    """
-                    select count(*) as n
-                    from second_serving.request as req
-                    left join second_serving.reservation as res
-                           on res.request_id = req.request_id
-                    where req.listing_id = %s
-                      and (req.decision is null
-                           or (res.res_id is not null and res.cancelled_at is null))
-                    """,
-                    (listing_id,),
+                    queries.COUNT_OPEN_REQUESTS,
+                    {"listing_id": listing_id},
                 ).fetchone()
                 if open_items["n"]:
                     errors.append(
@@ -182,57 +130,25 @@ def update_listing(db, account_id, listing_id, values):
 
         if not errors:
             db.execute(
-                """
-                update second_serving.food_listing
-                set title = %s, description = %s, food_category = %s, unit = %s,
-                    offered_qty = %s, pick_window_start = %s,
-                    pick_window_end = %s, listing_state = %s
-                where listing_id = %s
-                """,
-                (form["title"], form["description"], form["food_category"],
-                 form["unit"], data["qty"], data["start"], data["end"], state, listing_id),
+                queries.UPDATE_LISTING,
+                {**form, "offered_qty": data["qty"],
+                 "pick_window_start": data["start"], "pick_window_end": data["end"],
+                 "listing_state": state, "listing_id": listing_id},
             )
     return form, state, errors
 
 
 def list_reservations(db, account_id):
     return db.execute(
-        f"""
-        select res.res_id, res.reserved_at, res.cancelled_at,
-               res.cancellation_reason, res.picked_up_at, res.confirmation_notes,
-               fl.title, fl.unit, req.requested_qty, req.planned_pickup_at,
-               n.organization_name, n.phone, confirmer.name as confirmer_name,
-               case
-                   when res.cancelled_at is not null then 'CANCELLED'
-                   when res.picked_up_at is not null then 'COLLECTED'
-                   else 'RESERVED'
-               end as reservation_state
-        from second_serving.reservation as res
-        join second_serving.food_listing as fl on fl.listing_id = res.listing_id
-        join second_serving.request as req on req.request_id = res.request_id
-        join second_serving.nonprofit as n on n.nonprofit_id = req.nonprofit_id
-        left join second_serving.account as confirmer
-               on confirmer.account_id = res.confirmer_account_id
-        where fl.business_id = {MY_BUSINESS}
-        order by (res.cancelled_at is null and res.picked_up_at is null) desc,
-                 res.reserved_at desc
-        """,
-        (account_id,),
+        queries.LIST_RESERVATIONS,
+        {"account_id": account_id},
     ).fetchall()
 
 
 def get_reservation(db, account_id, res_id):
     reservation = db.execute(
-        f"""
-        select res.res_id, res.cancelled_at, res.picked_up_at,
-               fl.title, fl.unit, req.requested_qty, n.organization_name
-        from second_serving.reservation as res
-        join second_serving.food_listing as fl on fl.listing_id = res.listing_id
-        join second_serving.request as req on req.request_id = res.request_id
-        join second_serving.nonprofit as n on n.nonprofit_id = req.nonprofit_id
-        where res.res_id = %s and fl.business_id = {MY_BUSINESS}
-        """,
-        (res_id, account_id),
+        queries.GET_RESERVATION,
+        {"res_id": res_id, "account_id": account_id},
     ).fetchone()
     if reservation is None:
         raise NotFound
@@ -241,19 +157,7 @@ def get_reservation(db, account_id, res_id):
 
 def confirm_pickup(db, account_id, res_id, notes):
     done = db.execute(
-        f"""
-        update second_serving.reservation as res
-        set confirmer_account_id = %s,
-            picked_up_at = current_timestamp,
-            confirmation_notes = %s
-        where res.res_id = %s
-          and res.cancelled_at is null
-          and res.picked_up_at is null
-          and res.listing_id in (
-              select fl.listing_id from second_serving.food_listing as fl
-              where fl.business_id = {MY_BUSINESS})
-        returning res.res_id
-        """,
-        (account_id, notes or None, res_id, account_id),
+        queries.CONFIRM_PICKUP,
+        {"account_id": account_id, "notes": notes or None, "res_id": res_id},
     ).fetchone()
     return done is not None

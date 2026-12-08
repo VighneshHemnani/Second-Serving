@@ -6,6 +6,7 @@
 <label>Name, email or organization <input name="q" maxlength="200" value="{{ filters.q }}"></label>
 <label>Account status <select name="active"><option value="">All</option>{% for value in ['active','inactive'] %}<option value="{{ value }}" {% if filters.active==value %}selected{% endif %}>{{ value|capitalize }}</option>{% endfor %}</select></label>
 <label>Role <select name="role"><option value="">All</option>{% for role in roles %}<option {% if filters.role==role %}selected{% endif %}>{{ role }}</option>{% endfor %}</select></label>
+<label><input type="checkbox" name="has_requests" value="1" {% if filters.has_requests=='1' %}checked{% endif %}> Delegates with requests</label>
 <button>Search</button> <a href="{{ url_for('platform_admin.accounts') }}">Clear filters</a>
 </form>
 <table><thead><tr><th>ID</th><th>Name</th><th>Email</th><th>Role</th><th>Organization</th><th>Account status</th><th>Login access</th><th></th></tr></thead><tbody>
