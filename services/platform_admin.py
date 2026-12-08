@@ -1,11 +1,14 @@
-"""Organization, access and activity-summary SQL for platform administrators."""
+"""Organization, account-access and Activity Summary operations."""
 
 from datetime import date, datetime, time, timedelta
 import re
 
-from psycopg import errors, sql
+from psycopg import errors
 from werkzeug.security import generate_password_hash
 
+from queries import platform_accounts as account_queries
+from queries import platform_organizations as organization_queries
+from queries import platform_summary as summary_queries
 from timeutil import APP_TZ, attach_local
 
 PAGE_SIZE = 20
@@ -13,11 +16,35 @@ ROLES = ("DONOR_STAFF", "DELEGATE", "NONPROFIT_ADMIN", "PLATFORM_ADMIN")
 CONTACT_FIELDS = {"email": 254, "phone": 30, "street": 200,
                   "city": 100, "state": 100, "zip_code": 20}
 ORGANIZATIONS = {
-    "businesses": {"table": "business", "id": "business_id", "name": "business_name",
-                   "label": "Business", "fields": {"business_name": 200, "business_type": 200, **CONTACT_FIELDS}},
-    "nonprofits": {"table": "nonprofit", "id": "nonprofit_id", "name": "organization_name",
-                  "label": "Nonprofit", "fields": {"organization_name": 200, **CONTACT_FIELDS}},
+    "businesses": {"label": "Business", "fields": {"business_name": 200, "business_type": 200, **CONTACT_FIELDS}},
+    "nonprofits": {"label": "Nonprofit", "fields": {"organization_name": 200, **CONTACT_FIELDS}},
 }
+
+ORGANIZATION_QUERIES = {
+    "businesses": {
+        "count": organization_queries.COUNT_BUSINESSES,
+        "list": organization_queries.LIST_BUSINESSES,
+        "get": organization_queries.GET_BUSINESS,
+        "lock": organization_queries.LOCK_BUSINESS,
+        "create": organization_queries.CREATE_BUSINESS,
+        "update": organization_queries.UPDATE_BUSINESS,
+        "pending_pickups": organization_queries.COUNT_BUSINESS_PENDING_PICKUPS,
+        "set_active": organization_queries.SET_BUSINESS_ACTIVE,
+        "choices": organization_queries.BUSINESS_CHOICES,
+    },
+    "nonprofits": {
+        "count": organization_queries.COUNT_NONPROFITS,
+        "list": organization_queries.LIST_NONPROFITS,
+        "get": organization_queries.GET_NONPROFIT,
+        "lock": organization_queries.LOCK_NONPROFIT,
+        "create": organization_queries.CREATE_NONPROFIT,
+        "update": organization_queries.UPDATE_NONPROFIT,
+        "pending_pickups": organization_queries.COUNT_NONPROFIT_PENDING_PICKUPS,
+        "set_active": organization_queries.SET_NONPROFIT_ACTIVE,
+        "choices": organization_queries.NONPROFIT_CHOICES,
+    },
+}
+
 
 class NotFound(Exception):
     pass
@@ -31,24 +58,19 @@ def organization_config(kind):
     return ORGANIZATIONS[kind]
 
 
-def _table(name):
-    return sql.Identifier("second_serving", name)
-
-def _page(db, source, columns, where, params, order, page):
+def _page(db, count_query, list_query, params, page):
     try:
         number = int(page)
         if number < 1:
             raise ValueError
     except (TypeError, ValueError):
         raise InvalidInput("Page must be a positive whole number.") from None
-    total = db.execute(sql.SQL("select count(*) as n from {} where {}").format(source, where), params).fetchone()["n"]
+    total = db.execute(count_query, params).fetchone()["n"]
     pages = max(1, (total + PAGE_SIZE - 1) // PAGE_SIZE)
     number = min(number, pages)
-    rows = db.execute(
-        sql.SQL("select {} from {} where {} order by {} limit %(limit)s offset %(offset)s").format(
-            columns, source, where, order),
-        {**params, "limit": PAGE_SIZE, "offset": (number - 1) * PAGE_SIZE},
-    ).fetchall()
+    rows = db.execute(list_query, {
+        **params, "limit": PAGE_SIZE, "offset": (number - 1) * PAGE_SIZE,
+    }).fetchall()
     return {"rows": rows, "total": total, "page": number, "pages": pages}
 
 def _search(value):
@@ -81,19 +103,15 @@ def _clean_fields(values, fields):
     return form
 
 def list_organizations(db, kind, *, q="", active="", page=1):
-    config = organization_config(kind)
-    where = sql.SQL("({name} ilike %(q)s escape '!' or email ilike %(q)s escape '!') "
-                    "and (%(active)s::boolean is null or is_active = %(active)s)").format(name=sql.Identifier(config["name"]))
-    return _page(db, _table(config["table"]), sql.SQL("*, {} as label, {} as id").format(
-        sql.Identifier(config["name"]), sql.Identifier(config["id"])), where,
-        {"q": _search(q), "active": _active_filter(active)},
-        sql.SQL("lower({}), {}").format(sql.Identifier(config["name"]), sql.Identifier(config["id"])), page)
+    organization_config(kind)
+    statements = ORGANIZATION_QUERIES[kind]
+    params = {"q": _search(q), "active": _active_filter(active)}
+    return _page(db, statements["count"], statements["list"], params, page)
 
 def get_organization(db, kind, organization_id, *, lock=False):
-    config = organization_config(kind)
-    row = db.execute(sql.SQL("select * from {} where {} = %s{}").format(
-        _table(config["table"]), sql.Identifier(config["id"]),
-        sql.SQL(" for update" if lock else "")), (organization_id,)).fetchone()
+    organization_config(kind)
+    query = ORGANIZATION_QUERIES[kind]["lock" if lock else "get"]
+    row = db.execute(query, {"organization_id": organization_id}).fetchone()
     if row is None:
         raise NotFound
     return row
@@ -101,76 +119,49 @@ def get_organization(db, kind, organization_id, *, lock=False):
 def save_organization(db, kind, values, organization_id=None):
     config = organization_config(kind)
     form = _clean_fields(values, config["fields"])
-    if organization_id is None:
-        return db.execute(sql.SQL("insert into {} ({}) values ({}) returning {} as id").format(
-            _table(config["table"]), sql.SQL(", ").join(map(sql.Identifier, form)),
-            sql.SQL(", ").join(sql.Placeholder() for _ in form), sql.Identifier(config["id"])),
-            tuple(form.values())).fetchone()["id"]
-    row = db.execute(sql.SQL("update {} set {} where {} = %s returning {} as id").format(
-        _table(config["table"]), sql.SQL(", ").join(sql.SQL("{} = %s").format(sql.Identifier(field)) for field in form),
-        sql.Identifier(config["id"]), sql.Identifier(config["id"])), (*form.values(), organization_id)).fetchone()
+    statements = ORGANIZATION_QUERIES[kind]
+    query = statements["create"] if organization_id is None else statements["update"]
+    row = db.execute(query, {**form, "organization_id": organization_id}).fetchone()
     if row is None:
         raise NotFound
     return row["id"]
 
 def set_organization_active(db, kind, organization_id, active):
-    config = organization_config(kind)
+    organization_config(kind)
+    statements = ORGANIZATION_QUERIES[kind]
+    params = {"organization_id": organization_id, "active": active}
     with db.transaction():
         get_organization(db, kind, organization_id, lock=True)
         if not active:
-            # Approvals hold SHARE locks on both organizations through reservation creation.
-            scope = "l.business_id" if kind == "businesses" else "r.nonprofit_id"
-            pending = db.execute(sql.SQL("""
-                select count(*) as n from second_serving.reservation as v
-                join second_serving.request as r on r.request_id = v.request_id
-                join second_serving.food_listing as l on l.listing_id = v.listing_id
-                where {} = %s and v.cancelled_at is null and v.picked_up_at is null
-            """).format(sql.SQL(scope)), (organization_id,)).fetchone()["n"]
+            # Approvals retain SHARE locks through reservation creation.
+            pending = db.execute(statements["pending_pickups"], params).fetchone()["n"]
             if pending:
                 raise InvalidInput(f"Resolve the {pending} outstanding pickup reservation(s) before deactivating this organization.")
-        db.execute(sql.SQL("update {} set is_active = %s where {} = %s").format(
-            _table(config["table"]), sql.Identifier(config["id"])), (active, organization_id))
+        db.execute(statements["set_active"], params)
 
 def organization_choices(db, *, active_only=False):
-    result = {}
-    for kind, config in ORGANIZATIONS.items():
-        result[kind] = db.execute(sql.SQL("select {} as id, {} as label, is_active from {} {} order by lower({}), {}").format(
-            sql.Identifier(config["id"]), sql.Identifier(config["name"]), _table(config["table"]),
-            sql.SQL("where is_active" if active_only else ""),
-            sql.Identifier(config["name"]), sql.Identifier(config["id"]))).fetchall()
-    return result
+    return {
+        kind: db.execute(statements["choices"], {"active_only": active_only}).fetchall()
+        for kind, statements in ORGANIZATION_QUERIES.items()
+    }
 
-ACCOUNT_SOURCE = sql.SQL("""
-    second_serving.account as a
-    left join second_serving.business as b on b.business_id = a.business_id
-    left join second_serving.nonprofit as n on n.nonprofit_id = a.nonprofit_id
-""")
-ACCOUNT_COLUMNS = sql.SQL("""
-    a.account_id, a.name, a.email, a.account_type, a.is_active, a.created_at,
-    a.business_id, a.nonprofit_id, coalesce(b.business_name, n.organization_name) as organization,
-    coalesce(b.is_active, n.is_active, true) as organization_active
-""")
 
-def list_accounts(db, *, q="", active="", role="", page=1):
+def list_accounts(db, *, q="", active="", role="", has_requests=False, page=1):
     if role and role not in ROLES:
         raise InvalidInput("Choose a valid account role.")
-    return _page(db, ACCOUNT_SOURCE, ACCOUNT_COLUMNS, sql.SQL("""
-        (a.name ilike %(q)s escape '!' or a.email ilike %(q)s escape '!'
-         or coalesce(b.business_name, n.organization_name, '') ilike %(q)s escape '!')
-        and (%(active)s::boolean is null or a.is_active = %(active)s)
-        and (%(role)s = '' or a.account_type = %(role)s)
-    """), {"q": _search(q), "active": _active_filter(active), "role": role}, sql.SQL("lower(a.name), a.account_id"), page)
+    params = {"q": _search(q), "active": _active_filter(active),
+              "role": role, "has_requests": has_requests}
+    return _page(db, account_queries.COUNT_ACCOUNTS, account_queries.LIST_ACCOUNTS, params, page)
 
 
 def get_account(db, account_id):
-    row = db.execute(sql.SQL("select {} from {} where a.account_id = %s").format(ACCOUNT_COLUMNS, ACCOUNT_SOURCE), (account_id,)).fetchone()
+    row = db.execute(account_queries.GET_ACCOUNT, {"account_id": account_id}).fetchone()
     if row is None:
         raise NotFound
     return row
 
 def _check_email(db, email, account_id=None):
-    if db.execute("select 1 from second_serving.account where lower(email) = %s and (%s::bigint is null or account_id <> %s)",
-                  (email, account_id, account_id)).fetchone():
+    if db.execute(account_queries.CHECK_EMAIL, {"email": email, "account_id": account_id}).fetchone():
         raise InvalidInput("An account with this email already exists.")
 
 
@@ -209,16 +200,15 @@ def create_account(db, values):
     try:
         with db.transaction():
             if business_id or nonprofit_id:
-                config = ORGANIZATIONS["businesses" if business_id else "nonprofits"]
-                org = db.execute(sql.SQL("select is_active from {} where {} = %s for share").format(
-                    _table(config["table"]), sql.Identifier(config["id"])), (business_id or nonprofit_id,)).fetchone()
+                query = organization_queries.LOCK_BUSINESS_ACCESS if business_id else organization_queries.LOCK_NONPROFIT_ACCESS
+                org = db.execute(query, {"organization_id": business_id or nonprofit_id}).fetchone()
                 if org is None or not org["is_active"]:
                     raise InvalidInput("Choose an active organization.")
             _check_email(db, form["email"])
-            return db.execute("""
-                insert into second_serving.account (name, email, credential_hash, account_type, business_id, nonprofit_id)
-                values (%s, %s, %s, %s, %s, %s) returning account_id
-            """, (form["name"], form["email"], password_hash, role, business_id, nonprofit_id)).fetchone()["account_id"]
+            return db.execute(account_queries.CREATE_ACCOUNT, {
+                **form, "credential_hash": password_hash, "account_type": role,
+                "business_id": business_id, "nonprofit_id": nonprofit_id,
+            }).fetchone()["account_id"]
     except errors.UniqueViolation:
         raise InvalidInput("An account with this email already exists.") from None
 
@@ -232,16 +222,16 @@ def edit_account(db, account_id, values):
                 if field in values and str(values[field] or "") != str(account[field] or ""):
                     raise InvalidInput("Role and affiliation are fixed. Create a separate account to change them.")
             _check_email(db, form["email"], account_id)
-            db.execute("update second_serving.account set name = %s, email = %s where account_id = %s",
-                       (form["name"], form["email"], account_id))
+            db.execute(account_queries.UPDATE_ACCOUNT, {**form, "account_id": account_id})
     except errors.UniqueViolation:
         raise InvalidInput("An account with this email already exists.") from None
 
 
 def reset_password(db, account_id, values):
     password_hash = _password(values)
-    row = db.execute("update second_serving.account set credential_hash = %s where account_id = %s returning account_id",
-                     (password_hash, account_id)).fetchone()
+    row = db.execute(account_queries.RESET_PASSWORD, {
+        "credential_hash": password_hash, "account_id": account_id,
+    }).fetchone()
     if row is None:
         raise NotFound
 
@@ -251,34 +241,21 @@ def set_account_active(db, account_id, active):
         account = get_account(db, account_id)
         if account["account_type"] == "PLATFORM_ADMIN":
             # Lock all admin rows in ID order so concurrent deactivations cannot leave zero.
-            admins = db.execute("select account_id, is_active from second_serving.account where account_type = 'PLATFORM_ADMIN' order by account_id for update").fetchall()
+            admins = db.execute(account_queries.LOCK_PLATFORM_ADMINS).fetchall()
             if not active and not any(a["is_active"] and a["account_id"] != account_id for a in admins):
                 raise InvalidInput("Keep at least one active platform administrator.")
         if active and (account["business_id"] or account["nonprofit_id"]):
-            config = ORGANIZATIONS["businesses" if account["business_id"] else "nonprofits"]
-            org = db.execute(sql.SQL("select is_active from {} where {} = %s for share").format(
-                _table(config["table"]), sql.Identifier(config["id"])),
-                (account["business_id"] or account["nonprofit_id"],)).fetchone()
+            query = organization_queries.LOCK_BUSINESS_ACCESS if account["business_id"] else organization_queries.LOCK_NONPROFIT_ACCESS
+            org = db.execute(query, {
+                "organization_id": account["business_id"] or account["nonprofit_id"],
+            }).fetchone()
             if not org["is_active"]:
                 raise InvalidInput("Reactivate the organization before reactivating this account.")
-        db.execute("update second_serving.account set is_active = %s where account_id = %s", (active, account_id))
+        db.execute(account_queries.SET_ACCOUNT_ACTIVE, {"active": active, "account_id": account_id})
 
 
 def dashboard(db):
-    return db.execute("""
-        select (select count(*) from second_serving.business) as businesses,
-               (select count(*) from second_serving.business where is_active) as active_businesses,
-               (select count(*) from second_serving.nonprofit) as nonprofits,
-               (select count(*) from second_serving.nonprofit where is_active) as active_nonprofits,
-               (select count(*) from second_serving.account) as accounts,
-               (select count(*) from second_serving.account where is_active) as active_accounts,
-               count(*) filter (where s.state = 'PENDING') as pending,
-               count(*) filter (where s.state = 'COLLECTED') as collected,
-               count(*) filter (where s.state = 'RESERVED' and l.pick_window_end >= now()) as upcoming,
-               count(*) filter (where s.state = 'RESERVED' and l.pick_window_end < now()) as overdue
-        from second_serving.request_status as s
-        join second_serving.food_listing as l on l.listing_id = s.listing_id
-    """).fetchone()
+    return db.execute(summary_queries.DASHBOARD).fetchone()
 
 
 def date_range(values, *, report=False):
@@ -304,52 +281,16 @@ def date_range(values, *, report=False):
     return form, dates
 
 
-COMPLETED = """
-    select v.picked_up_at, r.requested_qty, l.unit, b.business_id, b.business_name,
-           n.nonprofit_id, n.organization_name
-    from second_serving.reservation as v
-    join second_serving.request as r on r.request_id = v.request_id
-    join second_serving.food_listing as l on l.listing_id = v.listing_id
-    join second_serving.business as b on b.business_id = l.business_id
-    join second_serving.nonprofit as n on n.nonprofit_id = r.nonprofit_id
-    where v.picked_up_at >= %(start)s and v.picked_up_at < %(end)s
-      and v.cancelled_at is null and r.decision = 'APPROVED'
-"""
-
-
 def activity_summary(db, values):
     form, dates = date_range(values, report=True)
     params = {**dates, "timezone": APP_TZ.key}
-    # All queries share one snapshot so counts and quantity tables agree.
+    # Keep all four results on the same read-only snapshot.
     with db.transaction():
-        db.execute("set transaction isolation level repeatable read read only")
-        
-        monthly = db.execute(sql.SQL("""
-            with completed as ({}), months as (
-                select generate_series(
-                    date_trunc('month', %(start)s::timestamptz at time zone %(timezone)s),
-                    date_trunc('month', (%(end)s::timestamptz at time zone %(timezone)s) - interval '1 day'),
-                    interval '1 month') as month
-            )
-            select m.month, count(c.picked_up_at) as pickups from months as m
-            left join completed as c on date_trunc('month', c.picked_up_at at time zone %(timezone)s) = m.month
-            group by m.month order by m.month
-        """).format(sql.SQL(COMPLETED)), params).fetchall()
-
-        quantities = db.execute(sql.SQL("""
-            with completed as ({})
-            select date_trunc('month', picked_up_at at time zone %(timezone)s) as month,
-                   unit, count(*) as pickups, sum(requested_qty) as quantity
-            from completed group by month, unit order by month, unit
-        """).format(sql.SQL(COMPLETED)), params).fetchall()
-
-        leaders = {}
-
-        for kind, config in ORGANIZATIONS.items():
-            leaders[kind] = db.execute(sql.SQL("""
-                with completed as ({})
-                select {} as id, {} as label, count(*) as pickups
-                from completed group by {}, {} order by pickups desc, label, id limit 10
-            """).format(sql.SQL(COMPLETED), sql.Identifier(config["id"]), sql.Identifier(config["name"]),
-                        sql.Identifier(config["id"]), sql.Identifier(config["name"])), params).fetchall()
+        db.execute(summary_queries.START_SUMMARY_SNAPSHOT)
+        monthly = db.execute(summary_queries.MONTHLY_PICKUPS, params).fetchall()
+        quantities = db.execute(summary_queries.MONTHLY_QUANTITIES, params).fetchall()
+        leaders = {
+            "businesses": db.execute(summary_queries.TOP_BUSINESSES, params).fetchall(),
+            "nonprofits": db.execute(summary_queries.TOP_NONPROFITS, params).fetchall(),
+        }
     return {"monthly": monthly, "quantities": quantities, "leaders": leaders, "form": form}

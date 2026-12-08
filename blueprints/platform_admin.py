@@ -89,7 +89,14 @@ def organization_status(kind, organization_id):
 @role_required("PLATFORM_ADMIN")
 def accounts():
     filters = {key: request.args.get(key, "") for key in ("q", "active", "role")}
-    result = service.list_accounts(get_db(), **filters, page=request.args.get("page", 1))
+    has_requests = request.args.get("has_requests", "")
+    if has_requests not in ("", "1"):
+        raise service.InvalidInput("Choose whether to show delegates with requests.")
+    if has_requests == "1":
+        filters["role"] = "DELEGATE"
+    result = service.list_accounts(get_db(), **filters, has_requests=has_requests == "1",
+                                   page=request.args.get("page", 1))
+    filters["has_requests"] = has_requests
     return render_template("platform/accounts.html", title="Accounts", result=result, filters=filters,
                            roles=service.ROLES, pagination_query=filters)
 
