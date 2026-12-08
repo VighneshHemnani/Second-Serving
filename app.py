@@ -12,6 +12,7 @@ from flask import (
 from psycopg import sql
 from psycopg.rows import dict_row
 from werkzeug.security import check_password_hash
+from business import bp as business_bp
 
 DASHBOARDS = {
     "donor": ("DONOR_STAFF", "Business dashboard", "Food listings and pickup reservations."),
@@ -130,5 +131,5 @@ def create_app(test_config=None):
     def logout():
         session.clear()
         return redirect(url_for("login"))
-
+    app.register_blueprint(business_bp)
     return app
