@@ -17,6 +17,11 @@ def format_dt(value):
     return "" if value is None else to_local(value).strftime("%Y-%m-%d %H:%M %Z")
 
 
+def format_local_time(value):
+    return "" if value is None else to_local(value).strftime("%b %d, %Y %I:%M %p")
+
+
 def register_filters(app):
     app.add_template_filter(format_qty, "qty")
     app.add_template_filter(format_dt, "dt")
+    app.add_template_filter(format_local_time, "local_time")
