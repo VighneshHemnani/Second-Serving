@@ -335,14 +335,15 @@ def get_org_request(db, nonprofit_id, request_id):
 # ------------------------------------------------------- admin: approve / reject
 
 _LOCK_REQUEST = """
-    select request_id, listing_id, requested_qty, decision
+    select request_id, listing_id, requested_qty, decision, planned_pickup_at
       from second_serving.request
      where request_id = %s and nonprofit_id = %s
        for update
 """
 
 _LOCK_LISTING = """
-    select listing_state, offered_qty, pick_window_end > now() as window_open
+    select listing_state, offered_qty, pick_window_start, pick_window_end,
+           pick_window_end > now() as window_open
       from second_serving.food_listing
      where listing_id = %s
        for update
@@ -383,6 +384,15 @@ def approve_request(db, user, request_id, notes_text=""):
                 raise NotFound
             if listing["listing_state"] != "OPEN" or not listing["window_open"]:
                 raise ListingClosed
+
+            pickup = req["planned_pickup_at"]
+            if pickup is not None and not (
+                listing["pick_window_start"] <= pickup <= listing["pick_window_end"]
+            ):
+                raise InvalidRequest(
+                    "The planned pickup no longer fits the listing's pickup window. "
+                    "This request has not been approved."
+                )
 
             reserved = db.execute(_RESERVED_QTY, (req["listing_id"],)).fetchone()["reserved"]
             if req["requested_qty"] > listing["offered_qty"] - reserved:
