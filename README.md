@@ -3,7 +3,9 @@
 A simple Flask application connecting businesses with surplus food to nonprofits.
 Includes login, business listings and pickups, nonprofit requests and reviews,
 and platform organization/account management and activity summaries.
-Pages use plain HTML.
+Pages use Jinja templates and one shared stylesheet, with no frontend packages.
+The pastel-green layout is designed for laptops and desktops; styling and the
+supplied logo live in `static/`, with shared layout in `templates/base.html`.
 
 ## Run locally
 
@@ -46,9 +48,9 @@ Open <http://127.0.0.1:5001>. Activate `.venv` again in each new terminal.
 
 ## Test accounts
 
-| Email | Role | Dashboard |
+| Email | Role | Landing page |
 |---|---|---|
-| alex@example.org | Donor staff | `/dashboard/donor` |
+| alex@example.org | Donor staff | `/business/listings` |
 | jamie@example.org | Delegate | `/dashboard/delegate` |
 | taylor@example.org | Nonprofit administrator | `/dashboard/nonprofit-admin` |
 | morgan@example.org | Platform administrator | `/dashboard/platform-admin` |

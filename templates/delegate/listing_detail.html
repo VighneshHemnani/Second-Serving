@@ -1,36 +1,72 @@
 {% extends 'base.html' %}
 {% block content %}
-<h2>{{ listing.title }}</h2>
-<dl>
-    <dt>Donor</dt><dd>{{ listing.business_name }}</dd>
-    <dt>Category</dt><dd>{{ listing.food_category }}</dd>
-    <dt>Description</dt><dd>{{ listing.description }}</dd>
-    <dt>Offered</dt><dd>{{ listing.offered_qty | qty }} {{ listing.unit }}</dd>
-    <dt>Available now</dt><dd>{{ listing.available_qty | qty }} {{ listing.unit }}</dd>
-    <dt>Pickup window</dt><dd>{{ listing.pick_window_start | dt }} to {{ listing.pick_window_end | dt }}</dd>
-</dl>
-
-<h3>Request this listing</h3>
-<p>A request reserves nothing until an administrator of your organization approves it.</p>
-<form method="post" action="{{ url_for('delegate.create_request', listing_id=listing.listing_id) }}"
-      onsubmit="this.querySelector('button[type=submit]').disabled = true">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <p>
-        <label for="requested_qty">Quantity ({{ listing.unit }})</label><br>
-        <input id="requested_qty" name="requested_qty" type="number" step="0.001"
-               value="{{ form.get('requested_qty', '') }}" required>
-    </p>
-    <p>
-        <label for="planned_pickup_at">Planned pickup, New York time (optional, inside the pickup window)</label><br>
-        <input id="planned_pickup_at" name="planned_pickup_at" type="datetime-local"
-               value="{{ form.get('planned_pickup_at', '') }}">
-    </p>
-    <p>
-        <label for="request_notes">Notes (optional)</label><br>
-        <textarea id="request_notes" name="request_notes" rows="3" cols="40"
-                  maxlength="500">{{ form.get('request_notes', '') }}</textarea>
-    </p>
-    <button type="submit">Submit request</button>
-</form>
-<p><a href="{{ url_for('delegate.listings') }}">Back to listings</a></p>
+    <a class="back-link" href="{{ url_for('delegate.listings') }}">Back to listings</a>
+    <div class="page-heading">
+        <div>
+            <p class="eyebrow">{{ listing.business_name }}</p>
+            <h1>{{ listing.title }}</h1>
+            <p>{{ listing.food_category }}</p>
+        </div>
+    </div>
+    <div class="detail-grid">
+        <section class="panel">
+            <h2>About this food</h2>
+            <p class="muted section-gap">{{ listing.description }}</p>
+            <dl class="details">
+                <dt>Donor</dt>
+                <dd>{{ listing.business_name }}</dd>
+                <dt>Offered</dt>
+                <dd>{{ listing.offered_qty|qty }} {{ listing.unit }}</dd>
+                <dt>Available now</dt>
+                <dd class="quantity">{{ listing.available_qty|qty }} {{ listing.unit }}</dd>
+                <dt>Pickup starts</dt>
+                <dd>{{ listing.pick_window_start|dt }}</dd>
+                <dt>Pickup ends</dt>
+                <dd>{{ listing.pick_window_end|dt }}</dd>
+            </dl>
+        </section>
+        <section class="panel">
+            <div class="panel-heading">
+                <div>
+                    <h2>Request this listing</h2>
+                    <p>Your administrator will review the request before food is reserved.</p>
+                </div>
+            </div>
+            <form class="stack"
+                  method="post"
+                  action="{{ url_for('delegate.create_request', listing_id=listing.listing_id) }}"
+                  onsubmit="this.querySelector('button[type=submit]').disabled = true">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <label for="requested_qty">
+                    Quantity ({{ listing.unit }})
+                    <input id="requested_qty"
+                           name="requested_qty"
+                           type="number"
+                           step="0.001"
+                           value="{{ form.get('requested_qty', '') }}"
+                           required>
+                </label>
+                <label for="planned_pickup_at">
+                    Planned pickup <span class="muted">(optional)</span>
+                    <input id="planned_pickup_at"
+                           name="planned_pickup_at"
+                           type="datetime-local"
+                           value="{{ form.get('planned_pickup_at', '') }}">
+                    <span class="hint">New York time, inside the listing’s pickup window.</span>
+                </label>
+                <label for="request_notes">
+                    Notes <span class="muted">(optional)</span>
+                    <textarea
+                        id="request_notes"
+                        name="request_notes"
+                        rows="3"
+                        maxlength="500"
+                    >{{ form.get('request_notes', '') }}</textarea>
+                </label>
+                <div>
+                    <button type="submit">Submit request →</button>
+                </div>
+            </form>
+        </section>
+    </div>
 {% endblock %}

@@ -1,47 +1,81 @@
 {% extends 'base.html' %}
+{% from '_ui.html' import badge %}
 {% block content %}
-<h2>Request {{ req.request_id }}: {{ req.title }}</h2>
-<p>
-    Status: <strong>{{ req.state | title }}</strong>
-    {% if req.is_overdue %}<strong>[Overdue]</strong>{% endif %}
-</p>
-
-<h3>Your request</h3>
-<dl>
-    <dt>Donor</dt><dd>{{ req.business_name }}</dd>
-    <dt>Pickup window</dt><dd>{{ req.pick_window_start | dt }} to {{ req.pick_window_end | dt }}</dd>
-    <dt>Quantity</dt><dd>{{ req.requested_qty | qty }} {{ req.unit }}</dd>
-    <dt>Submitted</dt><dd>{{ req.submitted_at | dt }}</dd>
-    <dt>Planned pickup</dt><dd>{{ (req.planned_pickup_at | dt) or 'Not given' }}</dd>
-    <dt>Notes</dt><dd>{{ req.request_notes or 'None' }}</dd>
-</dl>
-
-<h3>Review</h3>
-{% if req.decision %}
-<dl>
-    <dt>Decision</dt><dd>{{ req.decision | title }}</dd>
-    <dt>Reviewed</dt><dd>{{ req.reviewed_at | dt }}</dd>
-    <dt>Review notes</dt><dd>{{ req.review_notes or 'None' }}</dd>
-</dl>
-{% else %}
-<p>Waiting for an administrator of your organization to review this request.</p>
-{% endif %}
-
-{% if req.res_id %}
-<h3>Reservation</h3>
-<dl>
-    <dt>Reserved</dt><dd>{{ req.reserved_at | dt }}</dd>
-    {% if req.picked_up_at %}
-    <dt>Picked up</dt><dd>{{ req.picked_up_at | dt }}</dd>
-    {% endif %}
-    {% if req.cancelled_at %}
-    <dt>Cancelled</dt><dd>{{ req.cancelled_at | dt }}</dd>
-    {% if req.cancelled_label %}
-    <dt>Cancelled by</dt><dd>{{ req.cancelled_label }}</dd>
-    {% endif %}
-    <dt>Reason</dt><dd>{{ req.cancellation_reason }}</dd>
-    {% endif %}
-</dl>
-{% endif %}
-<p><a href="{{ url_for('delegate.my_requests') }}">Back to my requests</a></p>
+    <a class="back-link" href="{{ url_for('delegate.my_requests') }}">Back to my requests</a>
+    <div class="page-heading">
+        <div>
+            <p class="eyebrow">Request #{{ req.request_id }}</p>
+            <h1>{{ req.title }}</h1>
+            <p>{{ req.business_name }}</p>
+        </div>
+        <div>
+            {{ badge(req.state) }}
+            {% if req.is_overdue %}
+                {{ badge("OVERDUE") }}
+            {% endif %}
+        </div>
+    </div>
+    <div class="detail-grid">
+        <section class="panel">
+            <h2>Your request</h2>
+            <dl class="details">
+                <dt>Donor</dt>
+                <dd>{{ req.business_name }}</dd>
+                <dt>Quantity</dt>
+                <dd class="quantity">{{ req.requested_qty|qty }} {{ req.unit }}</dd>
+                <dt>Submitted</dt>
+                <dd>{{ req.submitted_at|dt }}</dd>
+                <dt>Pickup starts</dt>
+                <dd>{{ req.pick_window_start|dt }}</dd>
+                <dt>Pickup ends</dt>
+                <dd>{{ req.pick_window_end|dt }}</dd>
+                <dt>Planned pickup</dt>
+                <dd>{{ (req.planned_pickup_at|dt) or 'Not given' }}</dd>
+                <dt>Notes</dt>
+                <dd>{{ req.request_notes or 'None' }}</dd>
+            </dl>
+        </section>
+        <div class="stack">
+            <section class="panel">
+                <h2>Review</h2>
+                {% if req.decision %}
+                    <dl class="details">
+                        <dt>Decision</dt>
+                        <dd>{{ badge(req.decision) }}</dd>
+                        <dt>Reviewed</dt>
+                        <dd>{{ req.reviewed_at|dt }}</dd>
+                        <dt>Review notes</dt>
+                        <dd>{{ req.review_notes or 'None' }}</dd>
+                    </dl>
+                {% else %}
+                    <p class="note section-gap">
+                        Waiting for an administrator of your organization to review this request.
+                    </p>
+                {% endif %}
+            </section>
+            {% if req.res_id %}
+                <section class="panel">
+                    <h2>Reservation</h2>
+                    <dl class="details">
+                        <dt>Reserved</dt>
+                        <dd>{{ req.reserved_at|dt }}</dd>
+                        {% if req.picked_up_at %}
+                            <dt>Picked up</dt>
+                            <dd>{{ req.picked_up_at|dt }}</dd>
+                        {% endif %}
+                        {% if req.cancelled_at %}
+                            <dt>Cancelled</dt>
+                            <dd>{{ req.cancelled_at|dt }}</dd>
+                            {% if req.cancelled_label %}
+                                <dt>Cancelled by</dt>
+                                <dd>{{ req.cancelled_label }}</dd>
+                            {% endif %}
+                            <dt>Reason</dt>
+                            <dd>{{ req.cancellation_reason }}</dd>
+                        {% endif %}
+                    </dl>
+                </section>
+            {% endif %}
+        </div>
+    </div>
 {% endblock %}

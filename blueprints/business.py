@@ -33,9 +33,13 @@ def new_listing():
             flash("Listing posted.")
             return redirect(url_for("business.my_listings"))
     return render_template(
-        "business_listing_form.html", title="Post a listing",
-        heading="Post a new listing", form=form, errors=errors,
-        is_edit=False, state="OPEN",
+        "business_listing_form.html",
+        title="Post a listing",
+        heading="Post a new listing",
+        form=form,
+        errors=errors,
+        is_edit=False,
+        state="OPEN",
     ), (400 if errors else 200)
 
 
@@ -55,8 +59,7 @@ def edit_listing(listing_id):
         else:
             listing = business_service.get_listing(db, g.user["account_id"], listing_id)
             form = {
-                name: listing[name]
-                for name in ("title", "description", "food_category", "unit")
+                name: listing[name] for name in ("title", "description", "food_category", "unit")
             }
             form["offered_qty"] = format_qty(listing["offered_qty"])
             form["pick_window_start"] = format_input_time(listing["pick_window_start"])
@@ -65,9 +68,13 @@ def edit_listing(listing_id):
     except business_service.NotFound:
         abort(404)
     return render_template(
-        "business_listing_form.html", title="Edit listing",
-        heading=f"Edit listing #{listing_id}", form=form, errors=errors,
-        is_edit=True, state=state,
+        "business_listing_form.html",
+        title="Edit listing",
+        heading=f"Edit listing #{listing_id}",
+        form=form,
+        errors=errors,
+        is_edit=True,
+        state=state,
     ), (400 if errors else 200)
 
 
@@ -104,6 +111,9 @@ def confirm_pickup(res_id):
                 flash("Couldn't confirm that pickup. It may have just been updated.")
             return redirect(url_for("business.my_reservations"))
     return render_template(
-        "business_confirm_pickup.html", title="Confirm pickup",
-        reservation=reservation, errors=errors, notes=notes,
+        "business_confirm_pickup.html",
+        title="Confirm pickup",
+        reservation=reservation,
+        errors=errors,
+        notes=notes,
     ), (400 if errors else 200)

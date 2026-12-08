@@ -1,7 +1,15 @@
 {% macro pagination(result, endpoint, query) %}
-<p>{{ result.total }} record(s). Page {{ result.page }} of {{ result.pages }}.</p>
-<nav aria-label="Pagination">
-{% if result.page > 1 %}<a href="{{ url_for(endpoint, page=result.page-1, **query) }}">Previous</a>{% endif %}
-{% if result.page < result.pages %}<a href="{{ url_for(endpoint, page=result.page+1, **query) }}">Next</a>{% endif %}
-</nav>
+    <div class="pagination">
+        <p>{{ result.total }} record(s). Page {{ result.page }} of {{ result.pages }}.</p>
+        <nav aria-label="Pagination">
+            {% if result.page > 1 %}
+                <a class="button button-secondary button-small"
+                   href="{{ url_for(endpoint, page=result.page-1, **query) }}">← Previous</a>
+            {% endif %}
+            {% if result.page < result.pages %}
+                <a class="button button-secondary button-small"
+                   href="{{ url_for(endpoint, page=result.page+1, **query) }}">Next →</a>
+            {% endif %}
+        </nav>
+    </div>
 {% endmacro %}

@@ -1,12 +1,129 @@
 {% extends 'base.html' %}
 {% block content %}
-<h2>Activity Summary</h2>
-<form method="get"><label>From <input name="start" type="date" value="{{ form.start }}" required></label><label>Through <input name="end" type="date" value="{{ form.end }}" required></label><button>Show summary</button></form>
-<p>Completed pickups only, filtered by actual pickup date (inclusive, New York time). Inactive organizations remain in history.</p>
-<h3>Monthly completed pickups</h3>
-<table><thead><tr><th>Month</th><th>Pickups</th></tr></thead><tbody>{% for row in monthly %}<tr><td>{{ row.month.strftime('%Y-%m') }}</td><td>{{ row.pickups }}</td></tr>{% endfor %}</tbody></table>
-<h3>Collected quantities by unit</h3>
-<p>Each unit is counted separately. One pickup represents one reservation.</p>
-<table><thead><tr><th>Month</th><th>Unit</th><th>Pickups</th><th>Quantity</th></tr></thead><tbody>{% for row in quantities %}<tr><td>{{ row.month.strftime('%Y-%m') }}</td><td>{{ row.unit }}</td><td>{{ row.pickups }}</td><td>{{ row.quantity|qty }}</td></tr>{% else %}<tr><td colspan="4">No completed pickups in this period.</td></tr>{% endfor %}</tbody></table>
-{% for kind, rows in leaders.items() %}<h3>Most active {{ kind }}</h3><table><thead><tr><th>Name</th><th>Completed pickups</th></tr></thead><tbody>{% for row in rows %}<tr><td>{{ row.label }}</td><td>{{ row.pickups }}</td></tr>{% else %}<tr><td colspan="2">No completed pickups in this period.</td></tr>{% endfor %}</tbody></table>{% endfor %}
+    <h1 class="sr-only">Activity Summary</h1>
+    <section class="panel">
+        <form class="filters" method="get">
+            <label>
+                From
+                <input name="start" type="date" value="{{ form.start }}" required>
+            </label>
+            <label>
+                Through
+                <input name="end" type="date" value="{{ form.end }}" required>
+            </label>
+            <button>Show summary</button>
+        </form>
+        <p class="muted">
+            Completed pickups only, by actual pickup date. Inactive organizations remain in history.
+        </p>
+    </section>
+    <div class="summary-grid section-gap">
+        <section class="panel">
+            <div class="panel-heading">
+                <div>
+                    <h2>Monthly completed pickups</h2>
+                    <p>One completed reservation is one pickup.</p>
+                </div>
+            </div>
+            {% set highest = monthly|map(attribute='pickups')|max|default(0) %}
+            <div class="table-wrap" tabindex="0" aria-label="Monthly pickups">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Month</th>
+                            <th class="number">Pickups</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in monthly %}
+                            <tr>
+                                <td>
+                                    {{ row.month.strftime("%Y-%m") }}<span class="metric-bar"
+      aria-hidden="true"
+      style="--fill: {{ (row.pickups / (highest or 1) * 100)|round(1) }}%"></span>
+                                </td>
+                                <td class="number">{{ row.pickups }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+        <section class="panel">
+            <div class="panel-heading">
+                <div>
+                    <h2>Collected quantities</h2>
+                    <p>Different units are counted separately.</p>
+                </div>
+            </div>
+            <div class="table-wrap" tabindex="0" aria-label="Collected quantities by unit">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Month</th>
+                            <th>Unit</th>
+                            <th class="number">Pickups</th>
+                            <th class="number">Quantity</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in quantities %}
+                            <tr>
+                                <td>{{ row.month.strftime("%Y-%m") }}</td>
+                                <td>{{ row.unit }}</td>
+                                <td class="number">{{ row.pickups }}</td>
+                                <td class="number">{{ row.quantity|qty }}</td>
+                            </tr>
+                        {% else %}
+                            <tr>
+                                <td colspan="4">
+                                    <div class="empty-state">
+                                        No completed pickups in this period.
+                                    </div>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </div>
+    <div class="summary-grid section-gap">
+        {% for kind, rows in leaders.items() %}
+            <section class="panel">
+                <div class="panel-heading">
+                    <div>
+                        <h2>Most active {{ kind }}</h2>
+                        <p>Top 10 by completed pickup count.</p>
+                    </div>
+                </div>
+                <div class="table-wrap" tabindex="0" aria-label="Most active {{ kind }}">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Organization</th>
+                                <th class="number">Completed pickups</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for row in rows %}
+                                <tr>
+                                    <td>{{ row.label }}</td>
+                                    <td class="number">{{ row.pickups }}</td>
+                                </tr>
+                            {% else %}
+                                <tr>
+                                    <td colspan="2">
+                                        <div class="empty-state">
+                                            No completed pickups in this period.
+                                        </div>
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        {% endfor %}
+    </div>
 {% endblock %}

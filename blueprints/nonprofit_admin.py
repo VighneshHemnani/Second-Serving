@@ -88,7 +88,9 @@ def _review(action, request_id, success_message):
 @bp.post("/requests/<int:request_id>/approve")
 @role_required("NONPROFIT_ADMIN")
 def approve(request_id):
-    return _review(request_service.approve_request, request_id, "Request approved. A reservation was created.")
+    return _review(
+        request_service.approve_request, request_id, "Request approved. A reservation was created."
+    )
 
 
 @bp.post("/requests/<int:request_id>/reject")
@@ -125,7 +127,9 @@ def cancel_reservation(res_id):
         abort(404)
     except request_service.AlreadyCancelledOrCollected as error:
         if error.collected:
-            flash("This reservation has already been collected, so it cannot be cancelled.", "error")
+            flash(
+                "This reservation has already been collected, so it cannot be cancelled.", "error"
+            )
         else:
             flash("This reservation was already cancelled.", "error")
     except request_service.InvalidRequest as error:

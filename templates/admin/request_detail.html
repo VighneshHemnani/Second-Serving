@@ -1,80 +1,155 @@
 {% extends 'base.html' %}
+{% from '_ui.html' import badge %}
 {% block content %}
-<h2>Request {{ req.request_id }}: {{ req.title }}</h2>
-<p>
-    Status: <strong>{{ req.state | title }}</strong>
-    {% if req.is_overdue %}<strong>[Overdue]</strong>{% endif %}
-    (times are New York time)
-</p>
-
-<h3>Listing</h3>
-<dl>
-    <dt>Donor</dt><dd>{{ req.business_name }}</dd>
-    <dt>Category</dt><dd>{{ req.food_category }}</dd>
-    <dt>Description</dt><dd>{{ req.description }}</dd>
-    <dt>Listing status</dt>
-    <dd>
-        {{ req.listing_state | title }}
-        {% if not req.window_open %}(pickup window has ended){% endif %}
-    </dd>
-    <dt>Pickup window</dt><dd>{{ req.pick_window_start | dt }} to {{ req.pick_window_end | dt }}</dd>
-    <dt>Offered</dt><dd>{{ req.offered_qty | qty }} {{ req.unit }}</dd>
-    <dt>Available now</dt><dd>{{ req.available_qty | qty }} {{ req.unit }}</dd>
-</dl>
-
-<h3>Request</h3>
-<dl>
-    <dt>Delegate</dt><dd>{{ req.delegate_name }} ({{ req.delegate_email }})</dd>
-    <dt>Quantity requested</dt><dd>{{ req.requested_qty | qty }} {{ req.unit }}</dd>
-    <dt>Submitted</dt><dd>{{ req.submitted_at | dt }}</dd>
-    <dt>Pickup plan</dt><dd>{{ (req.planned_pickup_at | dt) or 'No specific time given' }}</dd>
-    <dt>Notes</dt><dd>{{ req.request_notes or 'None' }}</dd>
-</dl>
-
-<h3>Review</h3>
-{% if req.decision %}
-<dl>
-    <dt>Decision</dt><dd>{{ req.decision | title }}</dd>
-    <dt>Reviewed by</dt><dd>{{ req.reviewer_name }}</dd>
-    <dt>Reviewed</dt><dd>{{ req.reviewed_at | dt }}</dd>
-    <dt>Review notes</dt><dd>{{ req.review_notes or 'None' }}</dd>
-</dl>
-{% else %}
-{% if req.requested_qty > req.available_qty %}
-<p><strong>The quantity requested is more than what is available now, so approval will be refused.</strong></p>
-{% endif %}
-<form method="post" action="{{ url_for('nonprofit_admin.approve', request_id=req.request_id) }}"
-      onsubmit="this.querySelector('button[type=submit]').disabled = true">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <p>
-        <label for="approve_notes">Approval notes (optional)</label><br>
-        <textarea id="approve_notes" name="review_notes" rows="3" cols="40" maxlength="500"></textarea>
-    </p>
-    <button type="submit">Approve</button>
-</form>
-<form method="post" action="{{ url_for('nonprofit_admin.reject', request_id=req.request_id) }}"
-      onsubmit="this.querySelector('button[type=submit]').disabled = true">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <p>
-        <label for="reject_notes">Reason for rejecting (required)</label><br>
-        <textarea id="reject_notes" name="review_notes" rows="3" cols="40" maxlength="500" required></textarea>
-    </p>
-    <button type="submit">Reject</button>
-</form>
-{% endif %}
-
-{% if req.res_id %}
-<h3>Reservation</h3>
-<dl>
-    <dt>Reserved</dt><dd>{{ req.reserved_at | dt }}</dd>
-    {% if req.picked_up_at %}
-    <dt>Picked up</dt><dd>{{ req.picked_up_at | dt }}</dd>
-    {% endif %}
-    {% if req.cancelled_at %}
-    <dt>Cancelled</dt><dd>{{ req.cancelled_at | dt }}</dd>
-    <dt>Reason</dt><dd>{{ req.cancellation_reason }}</dd>
-    {% endif %}
-</dl>
-{% endif %}
-<p><a href="{{ url_for('nonprofit_admin.requests_queue') }}">Back to requests</a></p>
+    <a class="back-link" href="{{ url_for('nonprofit_admin.requests_queue') }}">Back to requests</a>
+    <div class="page-heading">
+        <div>
+            <p class="eyebrow">Request #{{ req.request_id }}</p>
+            <h1>{{ req.title }}</h1>
+            <p>Submitted by {{ req.delegate_name }} for {{ g.user.organization }}.</p>
+        </div>
+        <div>
+            {{ badge(req.state) }}
+            {% if req.is_overdue %}
+                {{ badge("OVERDUE") }}
+            {% endif %}
+        </div>
+    </div>
+    <div class="detail-grid">
+        <div class="stack">
+            <section class="panel">
+                <h2>Food & availability</h2>
+                <dl class="details">
+                    <dt>Donor</dt>
+                    <dd>{{ req.business_name }}</dd>
+                    <dt>Category</dt>
+                    <dd>{{ req.food_category }}</dd>
+                    <dt>Description</dt>
+                    <dd>{{ req.description }}</dd>
+                    <dt>Listing status</dt>
+                    <dd>
+                        {{ badge(req.listing_state) }}
+                        {% if not req.window_open %}
+                            <span class="cell-meta">Pickup window has ended.</span>
+                        {% endif %}
+                    </dd>
+                    <dt>Offered</dt>
+                    <dd>{{ req.offered_qty|qty }} {{ req.unit }}</dd>
+                    <dt>Available now</dt>
+                    <dd class="quantity">{{ req.available_qty|qty }} {{ req.unit }}</dd>
+                    <dt>Pickup starts</dt>
+                    <dd>{{ req.pick_window_start|dt }}</dd>
+                    <dt>Pickup ends</dt>
+                    <dd>{{ req.pick_window_end|dt }}</dd>
+                </dl>
+            </section>
+            <section class="panel">
+                <h2>Request details</h2>
+                <dl class="details">
+                    <dt>Delegate</dt>
+                    <dd>
+                        {{ req.delegate_name }}<span class="cell-meta">{{ req.delegate_email }}</span>
+                    </dd>
+                    <dt>Quantity</dt>
+                    <dd class="quantity">{{ req.requested_qty|qty }} {{ req.unit }}</dd>
+                    <dt>Submitted</dt>
+                    <dd>{{ req.submitted_at|dt }}</dd>
+                    <dt>Pickup plan</dt>
+                    <dd>{{ (req.planned_pickup_at|dt) or 'No specific time given' }}</dd>
+                    <dt>Notes</dt>
+                    <dd>{{ req.request_notes or 'None' }}</dd>
+                </dl>
+            </section>
+        </div>
+        <div class="stack">
+            {% if req.decision %}
+                <section class="panel">
+                    <h2>Review</h2>
+                    <dl class="details">
+                        <dt>Decision</dt>
+                        <dd>{{ badge(req.decision) }}</dd>
+                        <dt>Reviewed by</dt>
+                        <dd>{{ req.reviewer_name }}</dd>
+                        <dt>Reviewed</dt>
+                        <dd>{{ req.reviewed_at|dt }}</dd>
+                        <dt>Notes</dt>
+                        <dd>{{ req.review_notes or 'None' }}</dd>
+                    </dl>
+                </section>
+            {% else %}
+                <section class="panel">
+                    <div class="panel-heading">
+                        <div>
+                            <h2>Approve this request</h2>
+                            <p>
+                                Confirm your organization needs the food and can collect it in time.
+                            </p>
+                        </div>
+                    </div>
+                    {% if req.requested_qty > req.available_qty %}
+                        <p class="note note-warning">
+                            The requested quantity is more than what is available now, so approval
+                            will be refused.
+                        </p>
+                    {% endif %}
+                    <form method="post"
+                          action="{{ url_for('nonprofit_admin.approve', request_id=req.request_id) }}"
+                          onsubmit="this.querySelector('button[type=submit]').disabled = true">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <label for="approve_notes" class="section-gap">
+                            Approval notes (optional)<textarea
+                                id="approve_notes"
+                                name="review_notes"
+                                rows="3"
+                                maxlength="500"
+                            ></textarea>
+                        </label>
+                        <div class="form-actions">
+                            <button type="submit">Approve</button>
+                        </div>
+                    </form>
+                </section>
+                <section class="panel danger-panel">
+                    <h2>Reject this request</h2>
+                    <p>A rejection reason is required.</p>
+                    <form method="post"
+                          action="{{ url_for('nonprofit_admin.reject', request_id=req.request_id) }}"
+                          onsubmit="this.querySelector('button[type=submit]').disabled = true">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <label for="reject_notes">
+                            Reason for rejecting (required)<textarea
+                                id="reject_notes"
+                                name="review_notes"
+                                rows="3"
+                                maxlength="500"
+                                required
+                            ></textarea>
+                        </label>
+                        <div class="form-actions">
+                            <button type="submit" class="button-danger">Reject</button>
+                        </div>
+                    </form>
+                </section>
+            {% endif %}
+            {% if req.res_id %}
+                <section class="panel">
+                    <h2>Reservation</h2>
+                    <dl class="details">
+                        <dt>Reserved</dt>
+                        <dd>{{ req.reserved_at|dt }}</dd>
+                        {% if req.picked_up_at %}
+                            <dt>Picked up</dt>
+                            <dd>{{ req.picked_up_at|dt }}</dd>
+                        {% endif %}
+                        {% if req.cancelled_at %}
+                            <dt>Cancelled</dt>
+                            <dd>{{ req.cancelled_at|dt }}</dd>
+                            <dt>Reason</dt>
+                            <dd>{{ req.cancellation_reason }}</dd>
+                        {% endif %}
+                    </dl>
+                </section>
+            {% endif %}
+        </div>
+    </div>
 {% endblock %}

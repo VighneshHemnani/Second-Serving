@@ -1,40 +1,193 @@
 {% extends 'base.html' %}
+{% from '_ui.html' import badge, role_label %}
 {% block content %}
-<h2>{{ title }}</h2>
-{% if error %}<p role="alert">{{ error }}</p>{% endif %}
-<form method="post">
-<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-<p><label>Name <input name="name" maxlength="200" value="{{ form.get('name','') }}" required></label></p>
-<p><label>Email <input name="email" type="email" maxlength="254" value="{{ form.get('email','') }}" required></label></p>
-{% if not account %}
-<p><label>Role <select name="account_type" required><option value="">Choose a role</option>{% for role in roles %}<option {% if form.account_type==role %}selected{% endif %}>{{ role }}</option>{% endfor %}</select></label></p>
-<p>Donor staff: select only a business. Delegates and nonprofit administrators: select only a nonprofit. Platform administrators: leave both blank.</p>
-{% for kind, field in [('businesses','business_id'),('nonprofits','nonprofit_id')] %}
-<p><label>{{ 'Business' if kind=='businesses' else 'Nonprofit' }} <select name="{{ field }}"><option value="">None</option>{% for org in choices[kind] %}<option value="{{ org.id }}" {% if form.get(field)|string==org.id|string %}selected{% endif %}>{{ org.label }} (#{{ org.id }})</option>{% endfor %}</select></label></p>
-{% endfor %}
-<p><label>Initial password <input type="password" name="password" minlength="8" maxlength="128" autocomplete="new-password" required></label></p>
-<p><label>Confirm password <input type="password" name="password_confirm" minlength="8" maxlength="128" autocomplete="new-password" required></label></p>
-{% else %}
-<p>Role: {{ account.account_type }}. Organization: {{ account.organization or 'None' }}.</p>
-<p>Role and affiliation are fixed. Create a separate account for a different role or organization.</p>
-{% endif %}
-<button>{{ 'Save account' if account else 'Create account' }}</button>
-</form>
-{% if account %}
-<h3>Account access</h3>
-<p>Account: {{ 'Active' if account.is_active else 'Inactive' }}. Login: {{ 'Enabled' if account.is_active and account.organization_active else 'Blocked' }}.</p>
-{% if not account.organization_active %}<p>The affiliated organization is inactive. Reactivate it to restore login access.</p>{% endif %}
-<form method="post" action="{{ url_for('platform_admin.account_status', account_id=account.account_id) }}">
-<input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="active" value="{{ 'false' if account.is_active else 'true' }}">
-<button>{{ 'Deactivate' if account.is_active else 'Reactivate' }} account</button>
-</form>
-<h3>Reset password</h3>
-<form method="post" action="{{ url_for('platform_admin.password_reset', account_id=account.account_id) }}">
-<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-<p><label>New password <input type="password" name="password" minlength="8" maxlength="128" autocomplete="new-password" required></label></p>
-<p><label>Confirm password <input type="password" name="password_confirm" minlength="8" maxlength="128" autocomplete="new-password" required></label></p>
-<button>Reset password</button>
-</form>
-{% endif %}
-<p><a href="{{ url_for('platform_admin.accounts') }}">Back to accounts</a></p>
+    <a class="back-link" href="{{ url_for('platform_admin.accounts') }}">Back to accounts</a>
+    <div class="page-heading">
+        <div>
+            <h1>{{ title }}</h1>
+        </div>
+        {% if account %}
+            {{ badge('ACTIVE' if account.is_active else 'INACTIVE') }}
+        {% endif %}
+    </div>
+    <div class="{{ 'form-sidebar' if account else 'form-panel' }}">
+        <section class="panel">
+            <div class="panel-heading">
+                <div>
+                    <h2>Account details</h2>
+                    <p>All fields are required unless marked otherwise.</p>
+                </div>
+            </div>
+            {% if error %}
+                <div class="flash flash-error" role="alert">
+                    {{ error }}
+                </div>
+            {% endif %}
+            <form method="post">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="form-grid">
+                    <label for="name">
+                        Name
+                        <input id="name"
+                               name="name"
+                               maxlength="200"
+                               value="{{ form.get('name', '') }}"
+                               required>
+                    </label>
+                    <label for="email">
+                        Email
+                        <input id="email"
+                               name="email"
+                               type="email"
+                               maxlength="254"
+                               value="{{ form.get('email', '') }}"
+                               required>
+                    </label>
+                    {% if not account %}
+                        <label for="account_type" class="field-full">
+                            Role
+                            <select id="account_type" name="account_type" required>
+                                <option value="">Choose a role</option>
+                                {% for role in roles %}
+                                    <option value="{{ role }}" {% if form.account_type==role %}selected{% endif %}>
+                                        {{ role_label(role) }}
+                                    </option>
+                                {% endfor %}
+                            </select>
+                        </label>
+                        <p class="note field-full">
+                            Donor staff need a business. Delegates and nonprofit administrators need
+                            a nonprofit. Platform administrators have neither; leave both
+                            organization fields blank.
+                        </p>
+                        {% for kind, field in [('businesses','business_id'),('nonprofits','nonprofit_id')] %}
+                            <label for="{{ field }}">
+                                {{ 'Business' if kind=='businesses' else 'Nonprofit' }}
+                                <select id="{{ field }}" name="{{ field }}">
+                                    <option value="">None</option>
+                                    {% for org in choices[kind] %}
+                                        <option value="{{ org.id }}"
+                                                {% if form.get(field)|string==org.id|string %}
+                                                    selected
+                                                {% endif %}>
+                                            {{ org.label }} (#{{ org.id }})
+                                        </option>
+                                    {% endfor %}
+                                </select>
+                            </label>
+                        {% endfor %}
+                        <label for="password">
+                            Initial password
+                            <input id="password"
+                                   type="password"
+                                   name="password"
+                                   minlength="8"
+                                   maxlength="128"
+                                   autocomplete="new-password"
+                                   required>
+                            <span class="hint">8–128 characters.</span>
+                        </label>
+                        <label for="password_confirm">
+                            Confirm password
+                            <input id="password_confirm"
+                                   type="password"
+                                   name="password_confirm"
+                                   minlength="8"
+                                   maxlength="128"
+                                   autocomplete="new-password"
+                                   required>
+                        </label>
+                    {% else %}
+                        <div class="note field-full">
+                            {{ role_label(account.account_type) }} · {{ account.organization or 'Platform-wide' }}
+                            <p class="hint">
+                                Role and affiliation are fixed. Create a separate account for a
+                                different role or organization.
+                            </p>
+                        </div>
+                    {% endif %}
+                </div>
+                <div class="form-actions">
+                    <button>{{ 'Save account' if account else 'Create account' }}</button>
+                    <a class="button button-secondary" href="{{ url_for('platform_admin.accounts') }}">Cancel</a>
+                </div>
+            </form>
+        </section>
+        {% if account %}
+            <div class="stack">
+                <section class="panel {{ 'danger-panel' if account.is_active else '' }}">
+                    <div class="panel-heading">
+                        <h2>Account access</h2>
+                        {{ badge('ENABLED' if account.is_active and account.organization_active else 'BLOCKED') }}
+                    </div>
+                    <p>
+                        {{ 'Deactivate this account to prevent future sign-ins. Existing records stay intact.'
+                           if account.is_active
+                           else 'Reactivate this account to allow sign-in again.' }}
+                    </p>
+                    {% if not account.organization_active %}
+                        <p>
+                            The affiliated organization is inactive. Reactivate it to restore login
+                            access.
+                        </p>
+                    {% endif %}
+                    {% if account.account_type=='PLATFORM_ADMIN' %}
+                        <p>At least one platform administrator must remain active.</p>
+                    {% endif %}
+                    <form method="post"
+                          action="{{ url_for(
+                              'platform_admin.account_status',
+                              account_id=account.account_id,
+                          ) }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden"
+                               name="active"
+                               value="{{ 'false' if account.is_active else 'true' }}">
+                        <button class="{{ 'button-danger' if account.is_active else '' }}">
+                            {{ 'Deactivate' if account.is_active else 'Reactivate' }} account
+                        </button>
+                    </form>
+                </section>
+                <section class="panel">
+                    <div class="panel-heading">
+                        <div>
+                            <h2>Reset password</h2>
+                            <p>Share the new password with the account owner.</p>
+                        </div>
+                    </div>
+                    <form class="stack"
+                          method="post"
+                          action="{{ url_for(
+                              'platform_admin.password_reset',
+                              account_id=account.account_id,
+                          ) }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <label for="new_password">
+                            New password
+                            <input id="new_password"
+                                   type="password"
+                                   name="password"
+                                   minlength="8"
+                                   maxlength="128"
+                                   autocomplete="new-password"
+                                   required>
+                        </label>
+                        <label for="new_password_confirm">
+                            Confirm password
+                            <input id="new_password_confirm"
+                                   type="password"
+                                   name="password_confirm"
+                                   minlength="8"
+                                   maxlength="128"
+                                   autocomplete="new-password"
+                                   required>
+                        </label>
+                        <div>
+                            <button class="button-secondary">Reset password</button>
+                        </div>
+                    </form>
+                </section>
+            </div>
+        {% endif %}
+    </div>
 {% endblock %}

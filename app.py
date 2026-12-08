@@ -1,31 +1,39 @@
-"""Second Serving: email/password login and four protected role dashboards."""
+"""Second Serving: email/password login and role-based pages."""
 
 import os
 import secrets
 
 from dotenv import load_dotenv
 from flask import (
-    Flask, abort, flash, g, redirect, render_template,
-    request, session, url_for,
+    Flask,
+    abort,
+    flash,
+    g,
+    redirect,
+    render_template,
+    request,
+    session,
+    url_for,
 )
 from werkzeug.security import check_password_hash
 
 from blueprints.business import bp as business_bp
 from blueprints.delegate import bp as delegate_bp
-from blueprints.nonprofit_admin import bp as nonprofit_admin_bp, dashboard_bp as nonprofit_admin_dashboard_bp
-from blueprints.platform_admin import bp as platform_admin_bp, dashboard_bp as platform_admin_dashboard_bp
+from blueprints.nonprofit_admin import (
+    bp as nonprofit_admin_bp,
+    dashboard_bp as nonprofit_admin_dashboard_bp,
+)
+from blueprints.platform_admin import (
+    bp as platform_admin_bp,
+    dashboard_bp as platform_admin_dashboard_bp,
+)
 from db import close_db, get_db
 from filters import register_filters
 from services.accounts import find_account
 
-# Donor landing page; other roles have dedicated dashboard blueprints.
-DASHBOARDS = {
-    "donor": ("DONOR_STAFF", "Business dashboard", "Food listings and pickup reservations."),
-}
-
 # Where each role lands after login: (endpoint, url values).
 ROLE_HOME = {
-    "DONOR_STAFF": ("dashboard", {"role": "donor"}),
+    "DONOR_STAFF": ("business.my_listings", {}),
     "DELEGATE": ("delegate.dashboard", {}),
     "NONPROFIT_ADMIN": ("nonprofit_admin_dashboard.dashboard", {}),
     "PLATFORM_ADMIN": ("platform_admin_dashboard.dashboard", {}),
@@ -70,12 +78,16 @@ def create_app(test_config=None):
     @app.before_request
     def load_user_and_check_form():
         g.user = None
-        if request.endpoint == "health":
+        if request.endpoint in ("health", "static"):
             return
         if request.method == "POST":
             expected = session.get("csrf_token", "")
             supplied = request.form.get("csrf_token", "")
-            if not expected or not supplied.isascii() or not secrets.compare_digest(expected, supplied):
+            if (
+                not expected
+                or not supplied.isascii()
+                or not secrets.compare_digest(expected, supplied)
+            ):
                 abort(400, description="The form expired. Reload the page and try again.")
         account_id = session.get("account_id")
         if account_id is not None:
@@ -108,7 +120,11 @@ def create_app(test_config=None):
             password = request.form.get("password", "")
             user = find_account(get_db(), email, by_email=True) if email and password else None
             try:
-                valid = bool(user and user["is_active"] and check_password_hash(user["credential_hash"], password))
+                valid = bool(
+                    user
+                    and user["is_active"]
+                    and check_password_hash(user["credential_hash"], password)
+                )
             except ValueError:
                 valid = False  # Original sample_hash_* placeholders cannot authenticate.
             if valid and user["account_type"] in ROLE_HOME:
@@ -120,18 +136,18 @@ def create_app(test_config=None):
 
     @app.get("/dashboard/<role>")
     def dashboard(role):
-        page = DASHBOARDS.get(role)
-        if page is None:
+        if role != "donor":
             abort(404)
         if not g.user:
             return redirect(url_for("login"))
-        if g.user["account_type"] != page[0]:
+        if g.user["account_type"] != "DONOR_STAFF":
             abort(403)
-        return render_template("dashboard.html", title=page[1], description=page[2])
+        return redirect(home_url("DONOR_STAFF"))
 
     @app.post("/logout")
     def logout():
         session.clear()
         return redirect(url_for("login"))
+
     app.register_blueprint(business_bp)
     return app

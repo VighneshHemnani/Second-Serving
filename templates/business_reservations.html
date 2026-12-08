@@ -1,41 +1,76 @@
 {% extends 'base.html' %}
+{% from '_ui.html' import badge %}
 {% block content %}
-<h2>Reservations</h2>
-{% for message in get_flashed_messages() %}<p><strong>{{ message }}</strong></p>{% endfor %}
-<p><a href="{{ url_for('business.my_listings') }}">Back to my listings</a></p>
+    <div class="page-heading">
+        <div>
+            <p class="eyebrow">{{ g.user.organization }}</p>
+            <h1>Reservations</h1>
+        </div>
+        <a class="button button-secondary" href="{{ url_for('business.my_listings') }}">My listings →</a>
+    </div>
+    <section class="panel">
+        {% if reservations %}
+            <div class="table-wrap" tabindex="0" aria-label="Reservations">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Listing</th>
+                            <th>Nonprofit</th>
+                            <th>Quantity</th>
+                            <th>Planned pickup</th>
+                            <th>Status</th>
+                            <th>Details</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for r in reservations %}
+                            <tr>
+                                <td>
+                                    <span class="cell-main">{{ r.title }}</span>
+                                </td>
+                                <td>
+                                    {{ r.organization_name }}<span class="cell-meta">{{ r.phone }}</span>
+                                </td>
+                                <td class="nowrap">{{ r.requested_qty|qty }} {{ r.unit }}</td>
+                                <td>
+                                    {{ (r.planned_pickup_at|local_time) if r.planned_pickup_at else 'Not specified' }}
+                                </td>
+                                <td>{{ badge(r.reservation_state) }}</td>
+                                <td>
+                                    {% if r.reservation_state=='RESERVED' %}
+                                        <a class="button button-small"
+                                           href="{{ url_for(
+                                               'business.confirm_pickup',
+                                               res_id=r.res_id,
+                                           ) }}">Confirm pickup</a>
+                                    {% elif r.reservation_state=='COLLECTED' %}
 
-{% if reservations %}
-<table border="1" cellpadding="6">
-  <thead>
-    <tr>
-      <th>Listing</th><th>Nonprofit</th><th>Quantity</th>
-      <th>Planned pickup</th><th>Status</th><th>Details</th>
-    </tr>
-  </thead>
-  <tbody>
-    {% for r in reservations %}
-    <tr>
-      <td>{{ r.title }}</td>
-      <td>{{ r.organization_name }}<br>{{ r.phone }}</td>
-      <td>{{ r.requested_qty|qty }} {{ r.unit }}</td>
-      <td>{% if r.planned_pickup_at %}{{ r.planned_pickup_at|local_time }}{% else %}Not specified{% endif %}</td>
-      <td>{{ r.reservation_state }}</td>
-      <td>
-        {% if r.reservation_state == 'RESERVED' %}
-          <a href="{{ url_for('business.confirm_pickup', res_id=r.res_id) }}">Confirm pickup</a>
-        {% elif r.reservation_state == 'COLLECTED' %}
-          Picked up {{ r.picked_up_at|local_time }}{% if r.confirmer_name %} (confirmed by {{ r.confirmer_name }}){% endif %}
-          {% if r.confirmation_notes %}<br>Notes: {{ r.confirmation_notes }}{% endif %}
+                                        <span class="cell-meta">Picked up {{ r.picked_up_at|local_time }}</span>
+                                        {% if r.confirmer_name %}
+
+                                            <span class="cell-meta">Confirmed by {{ r.confirmer_name }}</span>
+                                        {% endif %}
+                                        {% if r.confirmation_notes %}
+                                            <span class="cell-meta">{{ r.confirmation_notes }}</span>
+                                        {% endif %}
+                                    {% else %}
+
+                                        <span class="cell-meta">Cancelled {{ r.cancelled_at|local_time }}</span>
+                                        {% if r.cancellation_reason %}
+                                            <span class="cell-meta">{{ r.cancellation_reason }}</span>
+                                        {% endif %}
+                                    {% endif %}
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
         {% else %}
-          Cancelled {{ r.cancelled_at|local_time }}
-          {% if r.cancellation_reason %}<br>Reason: {{ r.cancellation_reason }}{% endif %}
+            <div class="empty-state">
+                <h2>No reservations yet.</h2>
+                <p>Approved requests for your listings will appear here.</p>
+            </div>
         {% endif %}
-      </td>
-    </tr>
-    {% endfor %}
-  </tbody>
-</table>
-{% else %}
-<p>No reservations for your listings yet.</p>
-{% endif %}
+    </section>
 {% endblock %}

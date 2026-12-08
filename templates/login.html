@@ -1,18 +1,63 @@
 {% extends 'base.html' %}
+{% block messages %}
+{% endblock %}
 {% block content %}
-<h2>Log in</h2>
-<form method="post" action="{{ url_for('login') }}">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <p>
-        <label for="email">Email</label><br>
-        <input id="email" name="email" type="email" autocomplete="username"
-               value="{{ request.form.get('email', '') }}" maxlength="254" required>
-    </p>
-    <p>
-        <label for="password">Password</label><br>
-        <input id="password" name="password" type="password"
-               autocomplete="current-password" required>
-    </p>
-    <button type="submit">Log in</button>
-</form>
+    <div class="auth-layout">
+        <section class="auth-story" aria-labelledby="story-title">
+            <span class="story-logo" aria-hidden="true"></span>
+            <p class="eyebrow">A place for food to find its people</p>
+            <h1 id="story-title">
+                Good food.
+                <br>
+                Another chance.
+            </h1>
+            <p>
+                Connecting businesses with surplus food to nonprofits that can put it to good use.
+            </p>
+            <ol class="story-steps">
+                <li>
+                    <span>01</span>Share what’s left.
+                </li>
+                <li>
+                    <span>02</span>Reserve what’s needed.
+                </li>
+                <li>
+                    <span>03</span>Make the pickup. Make a difference.
+                </li>
+            </ol>
+        </section>
+        <section class="panel login-panel" aria-labelledby="login-title">
+            <h2 id="login-title">Log in</h2>
+            {% for category, message in get_flashed_messages(with_categories=true) %}
+                <div class="flash {{ 'flash-error' if category == 'error' else '' }}"
+                     role="{{ 'alert' if category == 'error' else 'status' }}">
+                    {{ message }}
+                </div>
+            {% endfor %}
+            <form method="post" action="{{ url_for('login') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <label for="email">
+                    Email address
+                    <input id="email"
+                           name="email"
+                           type="email"
+                           autocomplete="username"
+                           placeholder="you@organization.org"
+                           value="{{ request.form.get('email', '') }}"
+                           maxlength="254"
+                           required>
+                </label>
+                <label for="password">
+                    Password
+                    <input id="password"
+                           name="password"
+                           type="password"
+                           autocomplete="current-password"
+                           required>
+                </label>
+                <button type="submit">Log in</button>
+            </form>
+            <p class="login-help">Need an account? Contact a platform administrator.</p>
+        </section>
+    </div>
 {% endblock %}

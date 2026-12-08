@@ -1,25 +1,43 @@
 {% extends 'base.html' %}
+{% from '_ui.html' import errors as show_errors %}
 {% block content %}
-<h2>Confirm pickup</h2>
-<p><a href="{{ url_for('business.my_reservations') }}">Back to reservations</a></p>
-
-<p>
-  Confirm that <strong>{{ reservation.organization_name }}</strong> collected
-  <strong>{{ reservation.requested_qty|qty }} {{ reservation.unit }}</strong>
-  of <strong>{{ reservation.title }}</strong>.
-  The pickup time is recorded as right now, and a confirmation can't be undone.
-</p>
-
-{% if errors %}
-<ul>
-  {% for error in errors %}<li><strong>{{ error }}</strong></li>{% endfor %}
-</ul>
-{% endif %}
-
-<form method="post">
-  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-  <p><label>Notes (optional)<br>
-    <textarea name="confirmation_notes" rows="3" cols="50" maxlength="1000">{{ notes }}</textarea></label></p>
-  <button type="submit">Confirm pickup</button>
-</form>
+    <a class="back-link" href="{{ url_for('business.my_reservations') }}">Back to reservations</a>
+    <div class="page-heading">
+        <div>
+            <h1>Confirm pickup</h1>
+        </div>
+    </div>
+    <section class="panel form-panel">
+        <h2>{{ reservation.title }}</h2>
+        <dl class="details">
+            <dt>Collected by</dt>
+            <dd>{{ reservation.organization_name }}</dd>
+            <dt>Quantity</dt>
+            <dd class="quantity">{{ reservation.requested_qty|qty }} {{ reservation.unit }}</dd>
+        </dl>
+        <p class="note note-warning section-gap">
+            Confirm only after the food has been collected. The pickup time is recorded as right
+            now, and a confirmation can’t be undone.
+        </p>
+        <div class="section-gap">
+            {{ show_errors(errors) }}
+        </div>
+        <form method="post">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <label for="confirmation_notes">
+                Notes <span class="muted">(optional)</span>
+                <textarea
+                    id="confirmation_notes"
+                    name="confirmation_notes"
+                    rows="3"
+                    maxlength="1000"
+                >{{ notes }}</textarea>
+            </label>
+            <div class="form-actions">
+                <button type="submit">Confirm pickup</button>
+                <a class="button button-secondary"
+                   href="{{ url_for('business.my_reservations') }}">Cancel</a>
+            </div>
+        </form>
+    </section>
 {% endblock %}
