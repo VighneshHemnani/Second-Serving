@@ -13,14 +13,14 @@ from werkzeug.security import check_password_hash
 from blueprints.business import bp as business_bp
 from blueprints.delegate import bp as delegate_bp
 from blueprints.nonprofit_admin import bp as nonprofit_admin_bp, dashboard_bp as nonprofit_admin_dashboard_bp
+from blueprints.platform_admin import bp as platform_admin_bp, dashboard_bp as platform_admin_dashboard_bp
 from db import close_db, get_db
 from filters import register_filters
 from services.accounts import find_account
 
-# Generic placeholder dashboards. Delegate and nonprofit admin have their own blueprints.
+# Donor landing page; other roles have dedicated dashboard blueprints.
 DASHBOARDS = {
     "donor": ("DONOR_STAFF", "Business dashboard", "Food listings and pickup reservations."),
-    "platform-admin": ("PLATFORM_ADMIN", "Platform administrator dashboard", "Manage organizations and accounts."),
 }
 
 # Where each role lands after login: (endpoint, url values).
@@ -28,7 +28,7 @@ ROLE_HOME = {
     "DONOR_STAFF": ("dashboard", {"role": "donor"}),
     "DELEGATE": ("delegate.dashboard", {}),
     "NONPROFIT_ADMIN": ("nonprofit_admin_dashboard.dashboard", {}),
-    "PLATFORM_ADMIN": ("dashboard", {"role": "platform-admin"}),
+    "PLATFORM_ADMIN": ("platform_admin_dashboard.dashboard", {}),
 }
 
 
@@ -64,6 +64,8 @@ def create_app(test_config=None):
     app.register_blueprint(delegate_bp)
     app.register_blueprint(nonprofit_admin_bp)
     app.register_blueprint(nonprofit_admin_dashboard_bp)
+    app.register_blueprint(platform_admin_bp)
+    app.register_blueprint(platform_admin_dashboard_bp)
 
     @app.before_request
     def load_user_and_check_form():

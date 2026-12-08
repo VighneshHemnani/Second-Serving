@@ -1,0 +1,12 @@
+{% extends 'base.html' %}
+{% block content %}
+<h2>Activity Summary</h2>
+<form method="get"><label>From <input name="start" type="date" value="{{ form.start }}" required></label><label>Through <input name="end" type="date" value="{{ form.end }}" required></label><button>Show summary</button></form>
+<p>Completed pickups only, filtered by actual pickup date (inclusive, New York time). Inactive organizations remain in history.</p>
+<h3>Monthly completed pickups</h3>
+<table><thead><tr><th>Month</th><th>Pickups</th></tr></thead><tbody>{% for row in monthly %}<tr><td>{{ row.month.strftime('%Y-%m') }}</td><td>{{ row.pickups }}</td></tr>{% endfor %}</tbody></table>
+<h3>Collected quantities by unit</h3>
+<p>Each unit is counted separately. One pickup represents one reservation.</p>
+<table><thead><tr><th>Month</th><th>Unit</th><th>Pickups</th><th>Quantity</th></tr></thead><tbody>{% for row in quantities %}<tr><td>{{ row.month.strftime('%Y-%m') }}</td><td>{{ row.unit }}</td><td>{{ row.pickups }}</td><td>{{ row.quantity|qty }}</td></tr>{% else %}<tr><td colspan="4">No completed pickups in this period.</td></tr>{% endfor %}</tbody></table>
+{% for kind, rows in leaders.items() %}<h3>Most active {{ kind }}</h3><table><thead><tr><th>Name</th><th>Completed pickups</th></tr></thead><tbody>{% for row in rows %}<tr><td>{{ row.label }}</td><td>{{ row.pickups }}</td></tr>{% else %}<tr><td colspan="2">No completed pickups in this period.</td></tr>{% endfor %}</tbody></table>{% endfor %}
+{% endblock %}

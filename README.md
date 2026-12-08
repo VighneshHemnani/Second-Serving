@@ -1,8 +1,9 @@
 # Second Serving
 
 A simple Flask application connecting businesses with surplus food to nonprofits.
-Includes login, business listings and pickups, and nonprofit requests and reviews.
-The platform-administrator dashboard is currently a placeholder. Pages use plain HTML.
+Includes login, business listings and pickups, nonprofit requests and reviews,
+and platform organization/account management and activity summaries.
+Pages use plain HTML.
 
 ## Run locally
 
@@ -64,12 +65,25 @@ The app does not create tables, load seed data, or change passwords automaticall
 - `services/accounts.py`: login and session account lookups.
 - `services/business.py`: business listing and pickup SQL.
 - `services/requests.py`: nonprofit request and reservation SQL.
+- `services/platform_admin.py`: organization/account administration and activity summaries.
 - `blueprints/`: routes, forms, access checks, and rendering.
 - `migrations/`: schema changes; `seeds/`: sample data.
 
 Routes use `get_db()` and pass the connection into service functions. Keep SQL
 inside its feature service, bind values as parameters, and wrap multi-statement
 changes and row locks in `with db.transaction():`.
+
+## Platform administration
+
+Sign in as a platform administrator to manage businesses, nonprofits and accounts.
+Lists support search, filters and 20-row pagination; blank search shows all records.
+Organization deactivation is blocked until outstanding pickups are completed or
+cancelled. It hides the business's listings and blocks affiliated logins and new
+commitments while preserving history. Reactivation restores access for enabled accounts.
+Account roles/affiliations are fixed after creation, and the last active platform
+administrator cannot be deactivated. Password resets use new Werkzeug hashes.
+Activity Summary counts completed pickups by New York date
+and keep quantities in different units separate. No schema changes are required.
 
 ## Render settings
 

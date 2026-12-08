@@ -23,9 +23,12 @@ def my_listings():
 def new_listing():
     form, errors = {}, []
     if request.method == "POST":
-        form, errors = business_service.create_listing(
-            get_db(), g.user["account_id"], request.form
-        )
+        try:
+            form, errors = business_service.create_listing(
+                get_db(), g.user["account_id"], request.form
+            )
+        except business_service.NotFound:
+            abort(404)
         if not errors:
             flash("Listing posted.")
             return redirect(url_for("business.my_listings"))

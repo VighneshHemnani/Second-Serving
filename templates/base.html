@@ -18,6 +18,11 @@
             {% elif g.user.account_type == 'NONPROFIT_ADMIN' %}
             <a href="{{ url_for('nonprofit_admin.requests_queue') }}">Requests</a>
             <a href="{{ url_for('nonprofit_admin.reservations') }}">Reservations</a>
+            {% elif g.user.account_type == 'PLATFORM_ADMIN' %}
+            <a href="{{ url_for('platform_admin.organizations', kind='businesses') }}">Businesses</a>
+            <a href="{{ url_for('platform_admin.organizations', kind='nonprofits') }}">Nonprofits</a>
+            <a href="{{ url_for('platform_admin.accounts') }}">Accounts</a>
+            <a href="{{ url_for('platform_admin.activity_summary') }}">Activity Summary</a>
             {% endif %}
             <form method="post" action="{{ url_for('logout') }}">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
