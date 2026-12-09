@@ -1,6 +1,6 @@
 """Listing and pickup operations for business staff."""
 
-from datetime import datetime
+from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 
 from queries import business as queries
@@ -27,6 +27,8 @@ def parse_local_time(text):
         return None
     return attach_local(value) if value.tzinfo is None else value
 
+def _minute(value):
+    return value.astimezone(timezone.utc).replace(second=0, microsecond=0)
 
 def parse_listing_form(values):
     names = (
@@ -81,6 +83,8 @@ def _lock_active_business(db, account_id):
 
 def create_listing(db, account_id, values):
     form, data, errors = parse_listing_form(values)
+    if data["start"] and data["start"] <= datetime.now(timezone.utc):
+        errors.append("The pickup window must start in the future.")
     if not errors:
         with db.transaction():
             _lock_active_business(db, account_id)
@@ -114,6 +118,13 @@ def update_listing(db, account_id, listing_id, values):
         state = values.get("listing_state", "")
         if state not in ("OPEN", "CLOSED"):
             state = listing["listing_state"]
+            now = datetime.now(timezone.utc)
+        if data["start"] and _minute(data["start"]) != _minute(listing["pick_window_start"]):
+            if data["start"] <= now:
+                errors.append("The pickup window must start in the future.")
+        if data["end"] and _minute(data["end"]) != _minute(listing["pick_window_end"]):
+            if data["end"] <= now:
+                errors.append("The pickup window must end in the future.")
 
         if not errors:
             commitments = db.execute(
